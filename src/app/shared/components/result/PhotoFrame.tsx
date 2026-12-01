@@ -37,17 +37,19 @@ const PhotoFrame = ({
           width: `min(100cqw, calc(${ratio} * 100cqh))`,
         }}
       >
-        <img
-          src={imageUrl}
-          alt={alt}
-          className="block size-full"
-          onLoad={(event) => {
-            const { naturalWidth, naturalHeight } = event.currentTarget;
-            if (naturalWidth > 0 && naturalHeight > 0) {
-              setRatio(naturalWidth / naturalHeight);
-            }
-          }}
-        />
+        {imageUrl && (
+          <img
+            src={imageUrl}
+            alt={alt}
+            className="block size-full"
+            onLoad={(event) => {
+              const { naturalWidth, naturalHeight } = event.currentTarget;
+              if (naturalWidth > 0 && naturalHeight > 0) {
+                setRatio(naturalWidth / naturalHeight);
+              }
+            }}
+          />
+        )}
         {children}
       </div>
     </div>

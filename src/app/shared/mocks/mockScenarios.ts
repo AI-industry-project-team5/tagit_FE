@@ -60,3 +60,11 @@ export const parseMock = (raw: string | null): MockSetting => ({
 /** mock 값을 다음 화면으로 이어 붙이기 위한 쿼리 문자열 */
 export const withMockQuery = (path: string, raw: string | null) =>
   raw ? `${path}?${MOCK_QUERY_KEY}=${encodeURIComponent(raw)}` : path;
+
+/** 현재 주소의 ?mock= 값을 해석합니다. (Mock 게이트웨이가 호출 시점에 읽음) */
+export const getCurrentMock = () =>
+  parseMock(new URLSearchParams(window.location.search).get(MOCK_QUERY_KEY));
+
+/** 응답 지연(A-03) 안내를 띄우는 기준 — 실제 30초, Mock 의 slow 시나리오는 빠르게 확인하도록 단축 */
+export const getSlowAfterMs = (useMock: boolean) =>
+  useMock && getCurrentMock().flow === 'slow' ? 2_500 : 30_000;

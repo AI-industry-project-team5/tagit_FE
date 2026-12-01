@@ -79,6 +79,12 @@ export type AnalysisJobState =
   | { state: 'in-progress' }
   | { state: 'failed'; errorCode: string | null };
 
+/** 검색 재조회 결과 (failed 는 "검색 실패" 화면에 쓸 결과를 함께 담습니다) */
+export type SearchJobState =
+  | { state: 'completed'; result: SimilarSearchResult }
+  | { state: 'in-progress' }
+  | { state: 'failed'; result: SimilarSearchResult };
+
 /** 공유된 결과 조회 결과 (410 → expired, 그 외 조회 실패 → not-found) */
 export type SharedResultView =
   | { kind: 'ai'; result: AiCheckResult; expiresAt: string | null }

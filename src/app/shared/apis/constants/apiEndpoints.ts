@@ -8,8 +8,11 @@ export const API_ENDPOINT = {
     /** 이미지 업로드 및 작업 생성 (multipart/form-data, 필드명: image) */
     CREATE_ANALYSIS_JOB: '/api/v1/images/analyze',
     CREATE_SEARCH_JOB: '/api/v1/images/search',
-    /** 분석 결과 재조회 */
+    /** 서버 헬스체크 (콜드스타트 워밍업용) */
+    HEALTH: '/',
+    /** 분석·검색 결과 재조회 */
     ANALYSIS_RESULT: (jobId: string) => `/api/v1/images/analyze/${jobId}`,
+    SEARCH_RESULT: (jobId: string) => `/api/v1/images/search/${jobId}`,
     /** SSE 스트림 */
     ANALYSIS_STREAM: (jobId: string) =>
       `/api/v1/images/analyze/stream/${jobId}`,

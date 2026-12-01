@@ -1,5 +1,8 @@
 import { useParams, useSearchParams } from 'react-router-dom';
-import { MOCK_QUERY_KEY, parseMock } from '@shared/mocks/mockScenarios';
+import { useQueryClient } from '@tanstack/react-query';
+import { userQueryKeys } from '@shared/apis/user/queryKeys';
+import { MOCK_QUERY_KEY } from '@shared/mocks/mockScenarios';
+import { FEATURE_SHARE_TYPE, shareTypeToFeature } from '@shared/types/feature';
 import NotFoundPage from '@pages/notFound/NotFoundPage';
 import AiResultView from '@pages/user/result/components/AiResultView';
 import SimilarResultView from '@pages/user/result/components/SimilarResultView';
@@ -13,13 +16,22 @@ const RESULT_MAIN_CLASS =
 
 /**
  * 5-A / 5-B 공유 결과 · S-a 만료된 링크 · S-b 없는 링크 (S-01 ~ S-04)
- * 읽기 전용 결과이며, 현재는 Mock 토큰으로 상태를 시뮬레이션합니다.
+ * 읽기 전용 결과이며, 경로는 /user/share/:type/:jobId (type = analysis | search) 입니다.
  */
-const SharedResultPage = () => {
-  const { token = '' } = useParams();
+const SharedResultScreen = ({
+  feature,
+  jobId,
+}: {
+  feature: NonNullable<ReturnType<typeof shareTypeToFeature>>;
+  jobId: string;
+}) => {
   const [searchParams] = useSearchParams();
-  const mock = parseMock(searchParams.get(MOCK_QUERY_KEY));
-  const { data } = useSharedResult(token, mock);
+  const queryClient = useQueryClient();
+  const { data } = useSharedResult(
+    feature,
+    jobId,
+    searchParams.get(MOCK_QUERY_KEY)
+  );
   const { restartWith } = useStartFeature();
 
   if (!data) {
@@ -39,9 +51,17 @@ const SharedResultPage = () => {
     );
   }
 
+  // 공유 조회 응답에 만료 시각이 없으면, 같은 브라우저에서 만든 링크의 만료 시각을 쓰고 없으면 날짜를 숨깁니다.
+  const expiresAt =
+    data.expiresAt ??
+    queryClient.getQueryData<string>(
+      userQueryKeys.shareExpiry(FEATURE_SHARE_TYPE[feature], jobId)
+    ) ??
+    null;
+
   return (
     <main className={RESULT_MAIN_CLASS}>
-      <SharedBanner expiresAt={data.expiresAt} />
+      <SharedBanner expiresAt={expiresAt} />
       {data.kind === 'ai' ? (
         <AiResultView
           result={data.result}
@@ -56,6 +76,23 @@ const SharedResultPage = () => {
         />
       )}
     </main>
+  );
+};
+
+const SharedResultPage = () => {
+  const { type, jobId } = useParams();
+  const feature = shareTypeToFeature(type);
+
+  if (!feature || !jobId) {
+    return <NotFoundPage />;
+  }
+
+  return (
+    <SharedResultScreen
+      key={`${type}-${jobId}`}
+      feature={feature}
+      jobId={jobId}
+    />
   );
 };
 

@@ -129,6 +129,13 @@ export const UPLOAD_TOAST = {
   multiple: '사진은 한 장씩 분석할 수 있어요 · 첫 번째 사진만 선택했어요',
 } as const;
 
+/** 메인으로 돌아왔을 때 / 요청 실패 시 안내 토스트 */
+export const USER_NOTICE = {
+  resultUnavailable: '결과를 불러올 수 없어서 처음 화면으로 돌아왔어요',
+  photoLost: '사진 정보가 사라졌어요 · 사진을 다시 올려주세요',
+  requestFailed: '요청 중 문제가 생겼어요 · 잠시 후 다시 시도해주세요',
+} as const;
+
 /** 공통 안내 칩 (혹시, 아직 인증샷을 못 받으셨나요?) */
 export const GUIDE_BANNER_COPY = {
   title: '혹시, 아직 인증샷을 못 받으셨나요?',

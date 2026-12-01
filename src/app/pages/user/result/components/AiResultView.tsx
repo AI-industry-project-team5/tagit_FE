@@ -9,7 +9,6 @@ import {
   getHeatmapUnavailableMessage,
 } from '@shared/constants/resultCopy';
 import { RESULT_DISCLAIMER } from '@shared/constants/userCopy';
-import { formatDateTime } from '@shared/utils/format';
 import type { AiCheckResult } from '@shared/types/userResult';
 import ResultTitleRow from '@pages/user/result/components/ResultTitleRow';
 
@@ -45,7 +44,7 @@ const AiResultView = ({
     <>
       <ResultTitleRow
         title={isOwner ? '검증 결과' : '공유받은 검증 결과'}
-        meta={`${formatDateTime(result.analyzedAt)} 분석`}
+        meta={result.completedAtLabel}
       />
 
       <div className="flex flex-col gap-[28px] lg:flex-row lg:items-start">

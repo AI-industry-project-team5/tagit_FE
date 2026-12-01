@@ -4,7 +4,6 @@ import Badge from '@shared/components/ui/Badge';
 import Button from '@shared/components/ui/Button';
 import { getSimilarTips } from '@shared/constants/resultCopy';
 import { RESULT_DISCLAIMER } from '@shared/constants/userCopy';
-import { formatDateTime } from '@shared/utils/format';
 import type { Verdict } from '@shared/types/analysis';
 import type { SimilarSearchResult } from '@shared/types/userResult';
 import {
@@ -97,7 +96,7 @@ const SimilarResultView = ({
             ? '비슷한 이미지 찾기 결과'
             : '공유받은 비슷한 이미지 찾기 결과'
         }
-        meta={`${formatDateTime(result.searchedAt)} 검색`}
+        meta={result.completedAtLabel}
       />
 
       <div className="flex flex-col gap-[28px] lg:flex-row lg:items-start">

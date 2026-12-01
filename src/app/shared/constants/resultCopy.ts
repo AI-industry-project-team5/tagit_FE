@@ -8,7 +8,9 @@ import type { SimilarSearchStatus } from '@shared/types/userResult';
 
 /** 판단 보류 사유 구분 — 메모 미탐지 / 사진 품질 */
 export const isQualityHold = (reason: HoldReason | null) =>
-  reason === 'low_resolution' || reason === 'too_blurry';
+  reason === 'low_resolution' ||
+  reason === 'too_blurry' ||
+  reason === 'low_quality';
 
 /** R-05 ~ R-07 · AI 합성 의심도 설명 */
 export const VERDICT_DESCRIPTION: Record<Exclude<Verdict, 'hold'>, string> = {

@@ -40,14 +40,6 @@ const LABEL_COLOR: Record<Verdict, string> = {
 
 const toPercent = (value: number) => `${value * 100}%`;
 
-/** Figma 에서 박스(199×199) 대비 히트맵(300×260)이 퍼지는 비율 */
-const heatmapRect = (box: BoundingBox) => ({
-  left: toPercent(box.left - box.width * 0.253),
-  top: toPercent(box.top - box.height * 0.1526),
-  width: toPercent(box.width * 1.506),
-  height: toPercent(box.height * 1.305),
-});
-
 const AnalysisPhotoPanel = ({
   imageUrl,
   verdict,
@@ -57,7 +49,7 @@ const AnalysisPhotoPanel = ({
   heatmapUnavailableMessage = HEATMAP_COPY.failed,
   className = '',
 }: AnalysisPhotoPanelProps) => {
-  const heatmapAvailable = Boolean(heatmapUrl && memoBox);
+  const heatmapAvailable = Boolean(heatmapUrl);
   const [mode, setMode] = useState<ViewMode>(
     heatmapAvailable ? 'heatmap' : 'original'
   );
@@ -66,12 +58,12 @@ const AnalysisPhotoPanel = ({
   return (
     <div className={`flex flex-col gap-[16px] ${className}`}>
       <PhotoFrame imageUrl={imageUrl}>
-        {showHeatmap && memoBox && heatmapUrl && (
+        {showHeatmap && heatmapUrl && (
+          // Grad-CAM 히트맵은 원본 좌표에 맞춰 만들어진 이미지라 사진 전체에 덮습니다.
           <img
             src={heatmapUrl}
             alt=""
-            className="pointer-events-none absolute mix-blend-multiply"
-            style={heatmapRect(memoBox)}
+            className="pointer-events-none absolute inset-0 size-full mix-blend-multiply"
           />
         )}
         {memoBox && (
@@ -89,7 +81,8 @@ const AnalysisPhotoPanel = ({
               className={`absolute -translate-y-[calc(100%+5px)] rounded-[6px] px-[10px] py-[4px] text-[13px] leading-[1.45] font-bold whitespace-nowrap text-white ${LABEL_COLOR[verdict]}`}
               style={{
                 left: toPercent(memoBox.left),
-                top: toPercent(memoBox.top),
+                // 박스가 사진 위쪽 가장자리에 붙어 있어도 라벨이 잘리지 않게 합니다.
+                top: `max(${toPercent(memoBox.top)}, 36px)`,
               }}
             >
               메모 · {VERDICT_LABEL[verdict]}

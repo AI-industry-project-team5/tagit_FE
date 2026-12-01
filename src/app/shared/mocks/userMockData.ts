@@ -1,191 +1,151 @@
 import photoUrl from '@shared/assets/mock/photo.svg';
 import photoNoMemoUrl from '@shared/assets/mock/photo-no-memo.svg';
 import photoBlurryUrl from '@shared/assets/mock/photo-blurry.svg';
-import heatmapUrl from '@shared/assets/mock/heatmap.svg';
-import type { BoundingBox } from '@shared/types/analysis';
+import heatmapOverlayUrl from '@shared/assets/mock/heatmap-overlay.svg';
 import type {
-  AiCheckResult,
-  MatchItem,
-  MetadataInfo,
-  SimilarSearchResult,
-} from '@shared/types/userResult';
+  AnalysisResultDataDto,
+  MatchDto,
+  MetadataDto,
+  SearchResultDataDto,
+} from '@shared/apis/types/userApi';
 import type { AiScenario, SimilarScenario } from '@shared/mocks/mockScenarios';
 
 /**
- * 사용자 화면 확인용 Mock 데이터
- * UI 컴포넌트는 이 파일을 직접 import 하지 않고, mockUserApi 를 거쳐
- * 페이지(훅)에서만 주입받습니다. API 연동 시 이 폴더만 교체합니다.
+ * 사용자 화면 확인용 Mock 데이터 — 서버 명세(DTO)와 같은 형태로 만듭니다.
+ * 화면에서는 mockGateway → mappers 를 거쳐 사용하므로, 실제 API 연동 시에도 같은 변환이 적용됩니다.
  */
 
 export const MOCK_PHOTO_URL = photoUrl;
 
-/** Figma 4-A 바운딩 박스 위치를 이미지 크기 대비 비율로 환산한 값 */
-const MEMO_BOX: BoundingBox = {
-  left: 0.515,
-  top: 0.428,
-  width: 0.332,
-  height: 0.424,
-};
+const AI_COMPLETED_AT = '2026-11-20 14:32 분석';
+const SEARCH_COMPLETED_AT = '2026-11-22 14:40 검색';
+
+/** Figma 4-A 바운딩 박스 위치 (이미지 크기 대비 0~1) */
+const BOUNDING_BOX = { left: 0.515, top: 0.428, width: 0.332, height: 0.424 };
 
 const OCR_TEXT = '중고왕123\n11.20';
 
-const METADATA_EDITED: MetadataInfo = {
-  status: 'edited',
+const METADATA_EDITED: MetadataDto = {
   device: null,
   capturedAt: null,
-  editor: 'AI 이미지 편집 도구 기록 발견',
+  editStatus: 'EDITED',
 };
 
-const METADATA_MISSING: MetadataInfo = {
-  status: 'missing',
+const METADATA_UNKNOWN: MetadataDto = {
   device: null,
   capturedAt: null,
-  editor: null,
+  editStatus: 'UNKNOWN',
 };
 
-const METADATA_CLEAN: MetadataInfo = {
-  status: 'clean',
+const METADATA_CLEAN: MetadataDto = {
   device: 'Galaxy S24',
-  capturedAt: '2026.11.20 13:58',
-  editor: null,
+  capturedAt: '2026-11-20 13:58',
+  editStatus: 'NOT_EDITED',
 };
 
-const AI_ANALYZED_AT = '2026-11-20T14:32:00';
-
-const baseAiResult = (analysisId: string): AiCheckResult => ({
-  analysisId,
-  analyzedAt: AI_ANALYZED_AT,
-  imageUrl: photoUrl,
-  verdict: 'danger',
-  holdReason: null,
-  suspicionPercent: 87,
-  memoBox: MEMO_BOX,
-  ocrText: OCR_TEXT,
-  heatmapUrl,
+const baseAnalysis = (): AnalysisResultDataDto => ({
+  completedAt: AI_COMPLETED_AT,
+  originalImageUrl: photoUrl,
   metadata: METADATA_EDITED,
+  boundingBox: BOUNDING_BOX,
+  ocrText: OCR_TEXT,
+  result: {
+    riskLevel: 'HIGH',
+    probability: 0.87,
+    overlayImageUrl: heatmapOverlayUrl,
+    reason: null,
+  },
+  ocrStatus: 'COMPLETED',
 });
 
-export const getAiMockResult = (
-  analysisId: string,
+const holdAnalysis = (
+  imageUrl: string,
+  reason: 'NO_MEMO' | 'LOW_QUALITY'
+): AnalysisResultDataDto => ({
+  completedAt: AI_COMPLETED_AT,
+  originalImageUrl: imageUrl,
+  metadata: METADATA_EDITED,
+  boundingBox: null,
+  ocrText: null,
+  result: {
+    riskLevel: 'HOLD',
+    probability: null,
+    overlayImageUrl: null,
+    reason,
+  },
+  ocrStatus: 'SKIPPED',
+});
+
+export const getAnalysisMockData = (
   scenario: AiScenario
-): AiCheckResult => {
-  const base = baseAiResult(analysisId);
+): AnalysisResultDataDto => {
+  const base = baseAnalysis();
 
   switch (scenario) {
     case 'suspicious':
       return {
         ...base,
-        verdict: 'suspicious',
-        suspicionPercent: 54,
-        metadata: METADATA_MISSING,
+        metadata: METADATA_UNKNOWN,
+        result: { ...base.result, riskLevel: 'MEDIUM', probability: 0.54 },
       };
     case 'safe':
       return {
         ...base,
-        verdict: 'safe',
-        suspicionPercent: 12,
         metadata: METADATA_CLEAN,
+        result: { ...base.result, riskLevel: 'LOW', probability: 0.12 },
       };
     case 'hold-memo':
-      return {
-        ...base,
-        imageUrl: photoNoMemoUrl,
-        verdict: 'hold',
-        holdReason: 'memo_not_found',
-        suspicionPercent: null,
-        memoBox: null,
-        ocrText: null,
-        heatmapUrl: null,
-      };
+      return holdAnalysis(photoNoMemoUrl, 'NO_MEMO');
     case 'hold-quality':
-      return {
-        ...base,
-        imageUrl: photoBlurryUrl,
-        verdict: 'hold',
-        holdReason: 'too_blurry',
-        suspicionPercent: null,
-        memoBox: null,
-        ocrText: null,
-        heatmapUrl: null,
-      };
+      return holdAnalysis(photoBlurryUrl, 'LOW_QUALITY');
     case 'ocr-fail':
-      return { ...base, ocrText: null };
+      return { ...base, ocrText: null, ocrStatus: 'FAILED' };
     case 'heatmap-fail':
-      return { ...base, heatmapUrl: null };
+      return { ...base, result: { ...base.result, overlayImageUrl: null } };
     case 'danger':
       return base;
   }
 };
 
-const SEARCHED_AT = '2026-11-22T14:40:00';
-
-const EXACT_MATCHES: MatchItem[] = [
+const EXACT_MATCHES: MatchDto[] = [
   {
-    id: 'exact-1',
-    thumbnailUrl: null,
-    title: '아이폰 15 프로 256GB 팝니다 (박스 풀구성)',
+    pageUrl: 'https://example.com/',
+    pageTitle: '아이폰 15 프로 256GB 팝니다 (박스 풀구성)',
     source: 'example-market.com',
-    postedAt: '2026.09.14',
-    link: 'https://example.com/',
+    thumbnailUrl: null,
   },
   {
-    id: 'exact-2',
-    thumbnailUrl: null,
-    title: '아이폰15프로 판매합니다',
+    pageUrl: 'https://example.com/',
+    pageTitle: '아이폰15프로 판매합니다',
     source: 'example-community.net',
-    postedAt: '2026.10.02',
-    link: 'https://example.com/',
+    thumbnailUrl: null,
   },
 ];
 
-const VISUAL_MATCHES: MatchItem[] = [
-  {
-    id: 'visual-1',
-    thumbnailUrl: null,
-    title: null,
-    source: 'example-blog.com',
-    postedAt: null,
-    link: 'https://example.com/',
-  },
-  {
-    id: 'visual-2',
-    thumbnailUrl: null,
-    title: null,
-    source: 'example-shop.kr',
-    postedAt: null,
-    link: 'https://example.com/',
-  },
-  {
-    id: 'visual-3',
-    thumbnailUrl: null,
-    title: null,
-    source: 'example-sns.com',
-    postedAt: null,
-    link: 'https://example.com/',
-  },
-];
+const VISUAL_MATCHES: MatchDto[] = [
+  'example-blog.com',
+  'example-shop.kr',
+  'example-sns.com',
+].map((source) => ({
+  pageUrl: 'https://example.com/',
+  pageTitle: null,
+  source,
+  thumbnailUrl: null,
+}));
 
-export const getSimilarMockResult = (
-  searchId: string,
+export const getSearchMockData = (
   scenario: SimilarScenario
-): SimilarSearchResult => {
-  const base: SimilarSearchResult = {
-    searchId,
-    searchedAt: SEARCHED_AT,
-    imageUrl: photoUrl,
-    status: 'found',
-    exactMatches: EXACT_MATCHES,
-    visualMatches: VISUAL_MATCHES,
-  };
+): SearchResultDataDto => {
+  const exactMatches = scenario === 'similar-only' ? [] : EXACT_MATCHES;
+  const visualMatches = scenario === 'none' ? [] : VISUAL_MATCHES;
+  const exact = scenario === 'none' ? [] : exactMatches;
 
-  switch (scenario) {
-    case 'similar-only':
-      return { ...base, exactMatches: [] };
-    case 'none':
-      return { ...base, status: 'none', exactMatches: [], visualMatches: [] };
-    case 'failed':
-      return { ...base, status: 'failed', exactMatches: [], visualMatches: [] };
-    case 'exact':
-      return base;
-  }
+  return {
+    completedAt: SEARCH_COMPLETED_AT,
+    imageUrl: photoUrl,
+    exactMatchesCount: exact.length,
+    visualMatchesCount: visualMatches.length,
+    exactMatches: exact,
+    visualMatches,
+  };
 };

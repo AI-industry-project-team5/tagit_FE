@@ -5,7 +5,8 @@ export type Verdict = 'safe' | 'suspicious' | 'danger' | 'hold';
 export type AnalysisStatus = 'processing' | 'completed' | 'failed';
 
 /** 판단 보류 사유 */
-export type HoldReason = 'memo_not_found' | 'low_resolution' | 'too_blurry';
+export type HoldReason =
+  'memo_not_found' | 'low_resolution' | 'too_blurry' | 'low_quality';
 
 /** 메모 영역 바운딩 박스 (원본 이미지 크기 대비 0~1 비율) */
 export interface BoundingBox {

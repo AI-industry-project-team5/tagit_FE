@@ -10,3 +10,14 @@ export type Feature = (typeof FEATURES)[number];
 
 export const isFeature = (value: string | undefined): value is Feature =>
   FEATURES.some((feature) => feature === value);
+
+/** 기능 ↔ 공유 API 경로(type) 대응: ai = analysis, similar = search */
+export const FEATURE_SHARE_TYPE = {
+  ai: 'analysis',
+  similar: 'search',
+} as const satisfies Record<Feature, string>;
+
+export type ShareTypeOf<F extends Feature> = (typeof FEATURE_SHARE_TYPE)[F];
+
+export const shareTypeToFeature = (type: string | undefined): Feature | null =>
+  type === 'analysis' ? 'ai' : type === 'search' ? 'similar' : null;

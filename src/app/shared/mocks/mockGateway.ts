@@ -2,6 +2,7 @@ import { ApiError, API_ERROR_CODE } from '@shared/apis/user/apiError';
 import type { JobStreamHandlers, UserGateway } from '@shared/apis/user/types';
 import type {
   AnalysisResultDataDto,
+  SearchEventDto,
   SearchResultDataDto,
 } from '@shared/apis/types/userApi';
 import { getCurrentMock } from '@shared/mocks/mockScenarios';
@@ -113,19 +114,28 @@ export const mockGateway: UserGateway = {
     };
   },
 
-  /** Mock 은 직접 주소로 들어와도 결과 화면을 확인할 수 있도록 재조회를 제공합니다. */
-  async getSearchResult() {
+  /** 검색 재조회 — 서버와 같은 봉투 구조(COMPLETED / FAILED)로 응답합니다. */
+  async getSearchResult(): Promise<SearchEventDto> {
     await wait(MOCK_LATENCY_MS);
     const { similarScenario } = getCurrentMock();
 
     if (similarScenario === 'failed') {
-      throw new ApiError(
-        502,
-        API_ERROR_CODE.EXTERNAL_API_ERROR,
-        'mock: search failed'
-      );
+      return {
+        success: false,
+        step: 'SEARCH',
+        status: 'FAILED',
+        message: '이미지 분석 서버와의 통신 중 오류가 발생했습니다.',
+        error_code: API_ERROR_CODE.EXTERNAL_API_ERROR,
+      };
     }
-    return getSearchMockData(similarScenario);
+
+    return {
+      success: true,
+      step: 'SELECTION',
+      status: 'COMPLETED',
+      message: '이미지 검색을 완료하였습니다.',
+      data: getSearchMockData(similarScenario),
+    };
   },
 
   async createShare(feature, jobId) {
@@ -155,8 +165,10 @@ export const mockGateway: UserGateway = {
     validateSharedJob(jobId);
     return {
       success: true,
-      data: getAnalysisMockData(getCurrentMock().aiScenario),
-      expiresAt: SHARE_EXPIRES_AT.analysis,
+      data: {
+        ...getAnalysisMockData(getCurrentMock().aiScenario),
+        expiresAt: SHARE_EXPIRES_AT.analysis,
+      },
     };
   },
 
@@ -165,8 +177,10 @@ export const mockGateway: UserGateway = {
     validateSharedJob(jobId);
     return {
       success: true,
-      data: getSearchMockData(getCurrentMock().similarScenario),
-      expiresAt: SHARE_EXPIRES_AT.search,
+      data: {
+        ...getSearchMockData(getCurrentMock().similarScenario),
+        expiresAt: SHARE_EXPIRES_AT.search,
+      },
     };
   },
 };

@@ -1,5 +1,5 @@
 import photoUrl from '@shared/assets/mock/photo.svg';
-import heatmapUrl from '@shared/assets/mock/heatmap.svg';
+import heatmapUrl from '@shared/assets/mock/heatmap-overlay.svg';
 import type {
   AdminDashboardResponse,
   AdminEditStatus,
@@ -38,6 +38,8 @@ const SEGMENTS: ReadonlyArray<{
 ];
 
 const TOTAL_COUNT = SEGMENTS[SEGMENTS.length - 1].total;
+/** 종합 점수가 이 값 이상이면 AI 생성·합성 의심 (명세서 기준) */
+const AI_SCORE_THRESHOLD = 0.14;
 const BASE_TIME = new Date('2026-11-20T14:10:00+09:00').getTime();
 const RECENT_LIMIT = 4;
 
@@ -45,10 +47,10 @@ const RECENT_LIMIT = 4;
 const STATUS_PATTERN: ReadonlyArray<[AdminEditStatus, AdminOcrStatus]> = [
   ['EDITED', 'COMPLETED'],
   ['NOT_EDITED', 'FAILED'],
-  ['NONE', 'COMPLETED'],
+  ['NO_METADATA', 'COMPLETED'],
   ['EDITED', 'NO_TEXT'],
   ['NOT_EDITED', 'COMPLETED'],
-  ['NONE', 'SKIPPED'],
+  ['NO_METADATA', 'SKIPPED'],
   ['NOT_EDITED', 'NO_TEXT'],
   ['UNKNOWN', 'COMPLETED'],
 ];
@@ -97,7 +99,12 @@ const createImage = (index: number): MockImage => {
     job_id: `9f1c2d7e-0000-4000-8000-${String(id).padStart(12, '0')}`,
     // 일부는 삭제된 이미지(썸네일 없음)로
     thumbnail_url: id % 23 === 0 ? null : photoUrl,
-    probability: roundTo(isAi ? 0.5 + random * 0.49 : 0.01 + random * 0.48, 3),
+    probability: roundTo(
+      isAi
+        ? AI_SCORE_THRESHOLD + random * (0.99 - AI_SCORE_THRESHOLD)
+        : 0.01 + random * (AI_SCORE_THRESHOLD - 0.02),
+      3
+    ),
     edit_status: editStatus,
     ocr_status: ocrStatus,
     completed_at: new Date(
@@ -130,8 +137,9 @@ const toItem = (image: MockImage): AdminImageItem => ({
   completed_at: image.completed_at,
 });
 
+/** 비율 % (소수점 첫째 자리, 예: 15.6) */
 const getRatio = (count: number, total: number) =>
-  total > 0 ? roundTo(count / total, 3) : 0;
+  total > 0 ? roundTo((count / total) * 100, 1) : 0;
 
 export const getDashboardMock = (
   period: AdminPeriod
@@ -182,7 +190,7 @@ export const getEmptyDashboardMock = (
 });
 
 /** '#A-3921', 'a-3921', '3921' → 3921 (알 수 없는 형식이면 null) */
-const parseSearchId = (q: string) => {
+export const parseSearchId = (q: string) => {
   const match = /^#?(?:a-)?(\d+)$/i.exec(q.trim());
   return match ? Number(match[1]) : null;
 };
@@ -218,9 +226,13 @@ export const getImageListMock = (
     ? []
     : getImages(period).filter((image) => image.isAi === isAi);
 
+  // 분석 번호는 정확히, 그 외에는 job_id 일부로 찾습니다.
   if (q?.trim()) {
     const searchId = parseSearchId(q);
-    images = images.filter((image) => image.id === searchId);
+    const keyword = q.trim().toLowerCase();
+    images = images.filter((image) =>
+      searchId === null ? image.job_id.includes(keyword) : image.id === searchId
+    );
   }
 
   const sorted = [...images].sort(compareBySort(sort));
@@ -252,35 +264,43 @@ const OCR_TEXT = '중고왕123\n11.20';
 
 const getRiskLevel = (probability: number): AdminRiskLevel => {
   if (probability >= 0.7) return 'HIGH';
-  if (probability >= 0.4) return 'MEDIUM';
+  if (probability >= AI_SCORE_THRESHOLD) return 'MEDIUM';
   return 'LOW';
 };
+
+/** UTC ISO → 한국 시간 "2026-11-20 13:58" (명세서 capturedAt 형식) */
+const toKstMinute = (iso: string) =>
+  new Date(Date.parse(iso) + 9 * 3600 * 1000)
+    .toISOString()
+    .slice(0, 16)
+    .replace('T', ' ');
 
 const clampProbability = (value: number) =>
   roundTo(Math.min(0.999, Math.max(0.001, value)), 3);
 
 /**
- * GET /images/{id} — 없는 분석 번호면 null
- * id(3921) 와 job_id 둘 다로 찾을 수 있습니다.
+ * GET /images/{job_id} — 없는 분석 번호면 null
+ * 분석 번호('3921', 'A-3921', '#A-3921') 와 job_id 둘 다로 찾을 수 있습니다.
  */
 export const getImageDetailMock = (
   key: string
 ): AdminImageDetailResponse | null => {
-  const image = getAllImages().find(
-    (item) => String(item.id) === key || item.job_id === key
+  const id = parseSearchId(key);
+  const image = getAllImages().find((item) =>
+    id === null ? item.job_id === key : item.id === id
   );
   if (!image) return null;
 
   const probability = image.probability ?? 0;
-  const hasMetadata = image.edit_status !== 'NONE';
+  const hasMetadata = image.edit_status !== 'NO_METADATA';
   // 편집된 사진·메타데이터 없음은 기기·일시를 확인할 수 없음 (Figma A-03)
   const hasCaptureInfo = hasMetadata && image.edit_status !== 'EDITED';
 
   return {
     id: image.id,
     job_id: image.job_id,
-    step: 'COMPLETED',
-    status: 'SUCCESS',
+    step: 'CLASSIFICATION',
+    status: 'COMPLETED',
     data: {
       completedAt: image.completed_at,
       // 목록 썸네일이 없는(삭제된) 이미지는 원본도 없음
@@ -288,9 +308,11 @@ export const getImageDetailMock = (
       metadata: {
         device: hasCaptureInfo ? 'Galaxy S24' : null,
         capturedAt: hasCaptureInfo
-          ? new Date(
-              Date.parse(image.completed_at) - 12 * 60 * 1000
-            ).toISOString()
+          ? toKstMinute(
+              new Date(
+                Date.parse(image.completed_at) - 12 * 60 * 1000
+              ).toISOString()
+            )
           : null,
         editStatus: image.edit_status,
       },

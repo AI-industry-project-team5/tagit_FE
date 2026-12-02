@@ -3,6 +3,7 @@ import {
   getEmptyDashboardMock,
   getImageDetailMock,
   getImageListMock,
+  parseSearchId,
 } from '@shared/mocks/adminMockData';
 import type {
   AdminDashboardResponse,
@@ -14,8 +15,7 @@ import type {
 } from '@shared/types/admin';
 
 /**
- * 관리자 화면용 Mock API
- * 백엔드 API 가 준비되면 이 모듈의 함수들을 axiosInstance + API_ENDPOINT.ADMIN 호출로 교체합니다.
+ * 관리자 화면용 Mock API (VITE_USE_MOCK 이 'false' 가 아닐 때 adminApi 가 사용)
  *
  * ?mock=<값> 으로 상태를 바꿔 볼 수 있습니다. (관리자 UI 에는 노출하지 않음)
  * - error : 불러오기 실패 (AD-g)
@@ -78,18 +78,32 @@ export const fetchImageList = async (
   return getImageListMock(params, scenario === 'empty');
 };
 
-/** GET /images/{id} — 없는 분석 번호면 404 JOB_NOT_FOUND */
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * GET /images/{job_id}
+ * - 형식이 잘못된 번호면 422 INVALID_PARAMETER
+ * - 없는 분석 번호면 404 JOB_NOT_FOUND
+ */
 export const fetchImageDetail = async (
   imageId: string,
   scenario: AdminMockScenario
 ): Promise<AdminImageDetailResponse> => {
   await simulate(scenario);
 
+  if (parseSearchId(imageId) === null && !UUID_PATTERN.test(imageId)) {
+    throw new MockAdminApiError(422, {
+      error_code: 'INVALID_PARAMETER',
+      message: '분석 번호 형식이 올바르지 않아요.',
+    });
+  }
+
   const detail = getImageDetailMock(imageId);
   if (!detail) {
     throw new MockAdminApiError(404, {
       error_code: 'JOB_NOT_FOUND',
-      message: '분석 결과를 찾을 수 없습니다.',
+      message: '해당 분석 작업을 찾을 수 없어요.',
     });
   }
   return detail;

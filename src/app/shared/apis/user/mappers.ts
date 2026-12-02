@@ -1,6 +1,5 @@
 import type {
   AnalysisResultDataDto,
-  EditStatusDto,
   HoldReasonDto,
   MatchDto,
   OcrStatusDto,
@@ -47,6 +46,37 @@ const EDITED_LABEL = 'AI 이미지 편집 도구 기록 발견';
 export const toDotDate = (value: string) =>
   value.replace(/^(\d{4})-(\d{2})-(\d{2})/, '$1.$2.$3');
 
+const KST_DATE_TIME = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Seoul',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+  hour: '2-digit',
+  minute: '2-digit',
+  hourCycle: 'h23',
+});
+
+/**
+ * 완료 시각(UTC ISO, 예: "2026-12-01T06:44:49Z") → 한국 시간 "2026.12.01 15:44 분석"
+ * ISO 가 아닌 값(이전 명세의 표시 문자열)은 날짜 구분자만 점으로 바꿔 그대로 사용합니다.
+ */
+export const formatCompletedAt = (value: string, suffix: '분석' | '검색') => {
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(value)) {
+    return toDotDate(value);
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+
+  const parts = KST_DATE_TIME.formatToParts(date);
+  const pick = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? '';
+
+  return `${pick('year')}.${pick('month')}.${pick('day')} ${pick('hour')}:${pick('minute')} ${suffix}`;
+};
+
 /** 0~1 확률 → 0~100 퍼센트 (범위를 벗어난 값은 보정) */
 export const toPercent = (probability: number) =>
   Math.min(100, Math.max(0, probability * 100));
@@ -63,18 +93,28 @@ export const getHostname = (url: string) => {
 const mapMetadata = (dto: AnalysisResultDataDto['metadata']): MetadataInfo => {
   const device = dto.device;
   const capturedAt = dto.capturedAt ? toDotDate(dto.capturedAt) : null;
-  const status: Record<EditStatusDto, MetadataInfo['status']> = {
-    EDITED: 'edited',
-    NOT_EDITED: 'clean',
-    // 편집 여부를 알 수 없고 촬영 정보도 없으면 "정보 없음", 촬영 정보가 있으면 편집 기록만 없는 것으로 표시
-    UNKNOWN: device || capturedAt ? 'clean' : 'missing',
-  };
+  const hasInfo = Boolean(device || capturedAt);
+  const editStatus: string = dto.editStatus;
+
+  const status = ((): MetadataInfo['status'] => {
+    switch (editStatus) {
+      case 'EDITED':
+        return 'edited';
+      case 'NOT_EDITED':
+        return 'clean';
+      case 'NO_METADATA':
+        return 'missing';
+      default:
+        // UNKNOWN 이거나 모르는 값: 촬영 정보가 있으면 편집 기록만 없는 것으로, 없으면 "정보 없음"
+        return hasInfo ? 'clean' : 'missing';
+    }
+  })();
 
   return {
-    status: status[dto.editStatus],
+    status,
     device,
     capturedAt,
-    editor: dto.editStatus === 'EDITED' ? EDITED_LABEL : null,
+    editor: status === 'edited' ? EDITED_LABEL : null,
   };
 };
 
@@ -82,16 +122,17 @@ export const mapAnalysisResult = (
   jobId: string,
   dto: AnalysisResultDataDto
 ): AiCheckResult => {
-  const verdict = VERDICT_BY_RISK[dto.result.riskLevel];
+  // 모르는 riskLevel 은 판단 보류로 처리
+  const verdict = VERDICT_BY_RISK[dto.result.riskLevel] ?? 'hold';
   const isHold = verdict === 'hold';
 
   return {
     analysisId: jobId,
-    completedAtLabel: toDotDate(dto.completedAt),
+    completedAtLabel: formatCompletedAt(dto.completedAt, '분석'),
     imageUrl: dto.originalImageUrl,
     verdict,
     holdReason: isHold
-      ? HOLD_REASON_BY_DTO[dto.result.reason ?? 'NO_MEMO']
+      ? (HOLD_REASON_BY_DTO[dto.result.reason ?? 'NO_MEMO'] ?? 'memo_not_found')
       : null,
     suspicionPercent:
       !isHold && dto.result.probability !== null
@@ -131,7 +172,7 @@ export const mapSearchResult = (
 
   return {
     searchId: jobId,
-    completedAtLabel: toDotDate(dto.completedAt),
+    completedAtLabel: formatCompletedAt(dto.completedAt, '검색'),
     imageUrl: dto.imageUrl,
     status: exactMatches.length + visualMatches.length === 0 ? 'none' : 'found',
     exactMatches,

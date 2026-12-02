@@ -14,11 +14,11 @@ import { MOCK_PHOTO_URL } from '@shared/mocks/userMockData';
 import type { Feature } from '@shared/types/feature';
 import type {
   AnalysisJobState,
-  SimilarSearchResult,
+  SearchJobState,
 } from '@shared/types/userResult';
 
 const STAGE_COUNT = 3;
-/** 분석 스트림이 끊겼을 때 재조회 후 다시 연결하는 최대 횟수 */
+/** 스트림이 끊겼을 때 재조회 후 다시 연결하는 최대 횟수 */
 const MAX_RECONNECTS = 3;
 
 /** 서버 step → 화면 진행 단계(0~2) */
@@ -43,7 +43,8 @@ interface UseJobProgressOptions {
 /**
  * 분석(검색) 진행 상태 구독 (A-01 ~ A-05)
  * - SSE 로 진행 단계를 받고, 완료되면 결과를 React Query 캐시에 저장해 결과 화면이 바로 사용합니다.
- * - 분석: 스트림이 끊기면 재조회로 복구하고, 실패하면 failed 가 됩니다. (A-04)
+ * - 스트림이 끊기면 재조회로 복구합니다. (분석·검색 공통)
+ * - 분석: 실패하면 failed 가 됩니다. (A-04)
  * - 검색: 실패하면 "검색 실패" 결과를 저장하고 결과 화면(4-B-b)으로 이동합니다. (M-07)
  * - stage: 0~2 진행 중인 단계, 3 은 모두 완료 / slow: 응답 지연(A-03) / failed: 분석 오류
  */
@@ -90,14 +91,25 @@ export const useJobProgress = ({
       queryClient.setQueryData(userQueryKeys.aiResult(jobId, mockRaw), state);
     };
 
-    const saveSearch = (result: SimilarSearchResult) => {
+    const saveSearch = (state: SearchJobState) => {
       queryClient.setQueryData(
         userQueryKeys.similarResult(jobId, mockRaw),
-        result
+        state
       );
     };
 
-    /** 분석 스트림이 끊기면 결과를 재조회해서 복구합니다. */
+    const searchImageUrl = () =>
+      photoUrlRef.current ?? (USE_MOCK ? MOCK_PHOTO_URL : '');
+
+    const failSearch = () => {
+      saveSearch({
+        state: 'failed',
+        result: createFailedSearchResult(jobId, searchImageUrl()),
+      });
+      finish();
+    };
+
+    /** 스트림이 끊기면 결과를 재조회해서 복구합니다. (끝난 작업은 바로 결과를 돌려줌) */
     const recoverAnalysis = async () => {
       try {
         const state = await userApi.getAnalysisResult(jobId);
@@ -120,14 +132,26 @@ export const useJobProgress = ({
       }
     };
 
-    const failSearch = () => {
-      saveSearch(
-        createFailedSearchResult(
-          jobId,
-          photoUrlRef.current ?? (USE_MOCK ? MOCK_PHOTO_URL : '')
-        )
-      );
-      finish();
+    const recoverSearch = async () => {
+      try {
+        const state = await userApi.getSearchResult(jobId);
+        if (!active) return;
+
+        if (state.state === 'completed') {
+          saveSearch(state);
+          finish();
+        } else if (
+          state.state === 'in-progress' &&
+          reconnects < MAX_RECONNECTS
+        ) {
+          reconnects += 1;
+          subscribeSearch();
+        } else {
+          failSearch();
+        }
+      } catch {
+        if (active) failSearch();
+      }
     };
 
     function subscribeAnalysis() {
@@ -147,18 +171,25 @@ export const useJobProgress = ({
       });
     }
 
-    if (feature === 'ai') {
-      subscribeAnalysis();
-    } else {
+    function subscribeSearch() {
       unsubscribe = userApi.subscribeSearch(jobId, {
         onProgress,
         onCompleted: (data) => {
-          saveSearch(mapSearchResult(jobId, data));
+          saveSearch({
+            state: 'completed',
+            result: mapSearchResult(jobId, data),
+          });
           finish();
         },
         onFailed: failSearch,
-        onConnectionLost: failSearch,
+        onConnectionLost: recoverSearch,
       });
+    }
+
+    if (feature === 'ai') {
+      subscribeAnalysis();
+    } else {
+      subscribeSearch();
     }
 
     return () => {

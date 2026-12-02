@@ -13,8 +13,16 @@ import { useUploadFlow } from '@pages/user/upload/hooks/useUploadFlow';
  * 기능 선택에 따라 설명·단계 안내·버튼 문구만 바뀌고, 올려둔 사진은 유지됩니다. (H-01, H-02)
  */
 const UploadPage = () => {
-  const { feature, setFeature, photo, error, toast, handleFiles, handleStart } =
-    useUploadFlow();
+  const {
+    feature,
+    setFeature,
+    photo,
+    error,
+    toast,
+    startingLabel,
+    handleFiles,
+    handleStart,
+  } = useUploadFlow();
   const copy = FEATURE_COPY[feature];
 
   return (
@@ -51,7 +59,10 @@ const UploadPage = () => {
             <UploadDropzone
               photo={photo}
               error={error}
-              buttonLabel={photo && !error ? copy.readyButton : copy.idleButton}
+              buttonLabel={
+                startingLabel ??
+                (photo && !error ? copy.readyButton : copy.idleButton)
+              }
               onFiles={handleFiles}
               onStart={handleStart}
             />

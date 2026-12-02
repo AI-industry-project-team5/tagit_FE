@@ -17,8 +17,9 @@ import type { AiScenario, SimilarScenario } from '@shared/mocks/mockScenarios';
 
 export const MOCK_PHOTO_URL = photoUrl;
 
-const AI_COMPLETED_AT = '2026-11-20 14:32 분석';
-const SEARCH_COMPLETED_AT = '2026-11-22 14:40 검색';
+// v2 명세: completedAt 은 UTC ISO (한국 시간으로 2026.11.20 14:32 / 2026.11.22 14:40)
+const AI_COMPLETED_AT = '2026-11-20T05:32:00Z';
+const SEARCH_COMPLETED_AT = '2026-11-22T05:40:00Z';
 
 /** Figma 4-A 바운딩 박스 위치 (이미지 크기 대비 0~1) */
 const BOUNDING_BOX = { left: 0.515, top: 0.428, width: 0.332, height: 0.424 };
@@ -31,10 +32,10 @@ const METADATA_EDITED: MetadataDto = {
   editStatus: 'EDITED',
 };
 
-const METADATA_UNKNOWN: MetadataDto = {
+const METADATA_NONE: MetadataDto = {
   device: null,
   capturedAt: null,
-  editStatus: 'UNKNOWN',
+  editStatus: 'NO_METADATA',
 };
 
 const METADATA_CLEAN: MetadataDto = {
@@ -85,7 +86,7 @@ export const getAnalysisMockData = (
     case 'suspicious':
       return {
         ...base,
-        metadata: METADATA_UNKNOWN,
+        metadata: METADATA_NONE,
         result: { ...base.result, riskLevel: 'MEDIUM', probability: 0.54 },
       };
     case 'safe':

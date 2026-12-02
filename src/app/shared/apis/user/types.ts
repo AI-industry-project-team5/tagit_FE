@@ -1,6 +1,7 @@
 import type {
   AnalysisEventDto,
   AnalysisResultDataDto,
+  SearchEventDto,
   SearchResultDataDto,
   SharedResponseDto,
 } from '@shared/apis/types/userApi';
@@ -40,8 +41,10 @@ export interface UserGateway {
     handlers: JobStreamHandlers<SearchResultDataDto>
   ) => Unsubscribe;
   getAnalysisResult: (jobId: string) => Promise<AnalysisEventDto>;
-  /** 명세에 검색 재조회 API 가 없어 실제 구현에서는 제공하지 않습니다. (Mock 전용) */
-  getSearchResult?: (jobId: string) => Promise<SearchResultDataDto>;
+  /** 검색 재조회 (GET /images/search/{jobId}) — 응답은 SSE 이벤트와 같은 봉투 구조 */
+  getSearchResult: (jobId: string) => Promise<SearchEventDto>;
+  /** 서버 콜드스타트 대비 워밍업 (실패해도 무시) */
+  warmUp?: () => Promise<void>;
   createShare: (
     feature: Feature,
     jobId: string

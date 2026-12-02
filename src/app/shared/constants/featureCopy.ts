@@ -129,6 +129,12 @@ export const UPLOAD_TOAST = {
   multiple: '사진은 한 장씩 분석할 수 있어요 · 첫 번째 사진만 선택했어요',
 } as const;
 
+/** 업로드 요청 중 버튼 문구 (서버가 깨어나는 중이면 오래 걸릴 수 있음) */
+export const UPLOAD_PROGRESS = {
+  uploading: '업로드 중...',
+  warming: '서버를 준비하는 중...',
+} as const;
+
 /** 메인으로 돌아왔을 때 / 요청 실패 시 안내 토스트 */
 export const USER_NOTICE = {
   resultUnavailable: '결과를 불러올 수 없어서 처음 화면으로 돌아왔어요',

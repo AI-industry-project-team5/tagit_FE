@@ -1,31 +1,52 @@
-# TAG:IT 사용자 API 명세 (원문 보관)
+# TAG:IT 사용자 API 명세 (v2 + 실측)
 
-> 백엔드에서 전달받은 사용자 뷰용 API 명세 원문입니다. 내용은 수정하지 않고 보관합니다.
-> 원문의 오타·JSON 문법 오류도 그대로 두었습니다. (프론트 적용 시 확인이 필요한 항목은 별도 계획 참고)
+> 백엔드 API 명세서 v2(Notion)를 기준으로 정리하고, 실서버를 호출해 확인한 내용을 덧붙인 문서입니다.
+> 사용자 뷰(분석 / 검색 / 공유)만 다룹니다. 관리자 API는 포함하지 않습니다.
 
-### **Base URL**: `/api/v1`
+## 표기 규칙
 
-## 1. 이미지 업로드 및 작업 생성 (이미지 분석/ 이미지 검색)
+| 표시                    | 의미                                                                   |
+| ----------------------- | ---------------------------------------------------------------------- |
+| 📝 **v2 명세**          | 명세서 v2에 적힌 내용 (실서버로 확인하지 않음)                         |
+| ✅ **실측 확인**        | 2026-12-01에 실서버를 호출해 확인한 내용                               |
+| ⚠️ **백엔드 확인 필요** | 명세에 없거나 애매하거나, 실측 결과가 명세와 달라서 확인이 필요한 내용 |
 
-이미지 파일을 업로드하여 백그라운드 분석 작업을 생성하고, 스트리밍 구독에 사용할 고유 작업 ID(`jobId`)를 발급받습니다.
+- 실측 범위(2026-12-01): 읽기(GET) 전반과 POST — 업로드 에러 3종, 분석 4건(1차 배포 2건 실패 / 재배포 후 2건 정상), 검색 2건, 공유 생성(검색 2회·분석 1회) 외 이전 배포의 3건. 이 범위 밖은 확인하지 않았습니다.
+- 실측에 쓴 테스트 이미지는 프론트 Mock용 합성 이미지(포스트잇 그림)입니다. 실제 인증샷이 아니어서 판정 결과 자체는 대표성이 없습니다.
+- 응답 원문(헤더 포함)은 작업 폴더에만 보관하고, 이 문서에는 SAS 서명 등 토큰성 값을 넣지 않았습니다.
 
-- **URL:** `POST /api/v1/images/analyze` (이미지 분석 요청 시)
+## 0. 서버와 공통 사항
 
-  `POST /api/v1/images/search` (이미지 검색 요청 시)
+| 항목           | 내용                                                                                                                                                                                                                                |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 서버           | `https://tagit-api.proudglacier-8c3f27af.koreacentral.azurecontainerapps.io`                                                                                                                                                        |
+| Base URL       | `/api/v1` (헬스체크 `GET /` 는 Base 밖)                                                                                                                                                                                             |
+| Swagger        | `/docs`, `/openapi.json` — ✅ 경로·메서드·파라미터만 확인 가능. **응답 스키마가 모두 `{}` 로 비어 있음**                                                                                                                            |
+| 콜드스타트     | ✅ 서버가 min replica 0 이라(비용 절감 목적) 유휴·재배포 후 첫 요청이 느림. 실측 첫 요청 **34~37초**, 이후 0.05~0.5초. Azure 설정: `tagit-api` 리소스 → 앱 → 스케일링에서 최소 복제본 변경 가능                                     |
+| CORS           | ✅ 허용 origin: `http://localhost:5173`, `http://127.0.0.1:5173` 만. 허용 메서드 `GET, POST, OPTIONS`, 요청 헤더는 요청한 값을 허용. 다른 포트(예: 5199)와 Vercel 도메인은 프리플라이트 400. ⚠️ Vercel 운영·프리뷰 도메인 추가 필요 |
+| 헬스체크       | ✅ `GET /` → `200 {"success":true,"message":"TAG:IT API is running."}`                                                                                                                                                              |
+| jobId 형식     | ✅ UUID 형태 문자열 (예: `01a23058-8762-7083-ac23-293a12996457`)                                                                                                                                                                    |
+| 에러 응답 형식 | ✅ `{"success":false,"error_code":"...","message":"..."}` (v2와 동일)                                                                                                                                                               |
 
-- **Content-Type:** `multipart/form-data`
+### 엔드포인트 요약
 
-### 1) 요청 (Request)
+| 엔드포인트                                               | v2       | Swagger | 실측                                               |
+| -------------------------------------------------------- | -------- | ------- | -------------------------------------------------- |
+| `POST /images/analyze`                                   | O        | O       | ✅ 202, 정상 완료 (약 4~7초)                       |
+| `GET /images/analyze/stream/{jobId}`                     | O        | O       | ✅ SSE 확인                                        |
+| `GET /images/analyze/{jobId}`                            | O        | O       | ✅ 진행 중 / 완료 / (이전 배포에서) 실패 응답 확인 |
+| `POST /images/search`                                    | O        | O       | ✅ 202, 정상 완료                                  |
+| `GET /images/search/stream/{jobId}`                      | O        | O       | ✅ SSE 확인                                        |
+| **`GET /images/search/{jobId}`**                         | **없음** | **O**   | ✅ 진행 중 / 완료 응답 확인 ⚠️ 명세 반영 필요      |
+| `POST /shares/analysis`, `/shares/search`                | O        | O       | ✅ 200 (재배포 후). 이전 배포에서는 500            |
+| `GET /shares/analysis/{jobId}`, `/shares/search/{jobId}` | O        | O       | ✅ 200 (공유 생성 후). 공유 생성 전에는 404        |
 
-- **Headers**
-  - `Content-Type: multipart/form-data`
-  - `Accept: application/json`
-- **Body (Form-data)**
-  - `image`: 파일 (JPG, PNG 형식의 원본 이미지)
+## 1. 이미지 업로드 및 작업 생성
 
-### 2) 응답 (Response: `202 Accepted`)
+- `POST /api/v1/images/analyze` (이미지 분석), `POST /api/v1/images/search` (이미지 검색)
+- `Content-Type: multipart/form-data`, 필드명 **`image`** (JPG, PNG)
 
-JSON
+### 응답 (202 Accepted)
 
 ```json
 {
@@ -35,48 +56,53 @@ JSON
 }
 ```
 
-## 2. 이미지 분석(A) - 실시간 진행 상황 및 결과 스트리밍 (SSE)
+- ✅ **실측 확인:** 키 이름은 `jobId`(camelCase), `Content-Type: application/json`. 메시지는 분석 "이미지 분석 작업이 등록되었습니다.", 검색 "이미지 검색 작업이 등록되었습니다."
+- 업로드는 요청 직후 202를 반환하고 실제 처리는 백그라운드에서 진행합니다. (응답 약 0.1~0.2초)
 
-발급받은 `jobId`를 이용해 서버와 SSE 연결을 맺고, 각 처리 단계별 진행 상황과 최종 완료 데이터를 실시간으로 수신합니다.
+### 업로드 에러 (✅ 실측 확인)
 
-- **URL:** `GET /api/v1/images/analyze/stream/{jobId}`
-- **Accept:** `text/event-stream`
+| 상황                      | 응답                                                                  | 비고                                       |
+| ------------------------- | --------------------------------------------------------------------- | ------------------------------------------ |
+| `image` 필드 없음         | `400` `EMPTY_FILE` "이미지 파일이 필요합니다."                        | ⚠️ v2에 없는 코드. FastAPI 기본 422가 아님 |
+| 텍스트 파일(`text/plain`) | `415` `INVALID_IMAGE_EXTENSION` "JPG 또는 PNG 사진만 지원함"          | 코드는 v2와 일치, 메시지 문구는 다름       |
+| 11MB 파일                 | `413` `IMAGE_SIZE_EXCEEDED` "업로드 가능한 최대 용량을 초과했습니다." | 정확한 상한(10MB 여부)은 미확인            |
 
-### 1) 요청 (Request)
+- ⚠️ **백엔드 확인 필요:** 손상된 이미지(확장자는 정상이지만 열 수 없는 파일)의 에러 코드. 이번 실측에서는 작업이 생성될 위험이 있어 확인하지 않았습니다.
 
-- **Path Parameters**
-  - `jobId`: 1단계(이미지 업로드 및 작업 생성 과정)에서 발급받은 작업 고유 ID (String)
-- **Headers**
-  - `Accept: text/event-stream`
+## 2. 이미지 분석 — 진행 상황 스트리밍 (SSE)
 
-### 2) 응답 (Response: `200 OK`)
+- `GET /api/v1/images/analyze/stream/{jobId}`, `Accept: text/event-stream`
 
-- **Headers**
-  - `Content-Type: text/event-stream`
-  - `Cache-Control: no-cache`
-  - `Connection: keep-alive`
+### ✅ 실측: SSE 프레이밍 (분석·검색 공통)
 
-### 3) 스트리밍 데이터 구조
+```text
+event: progress
+data: {"step": "DETECTION", "status": "IN_PROGRESS", "message": "메모 영역을 탐지하는 중입니다."}
 
-작업 진행에 따라 서버가 순차적으로 전송하는 이벤트 메시지 포맷입니다.
+event: failed
+data: {"success": false, "step": "DETECTION", "status": "FAILED", "message": "서버 내부 오류가 발생했습니다.", "error_code": "INTERNAL_SERVER_ERROR"}
 
-#### **[단계 1, 2, 3] 메모 탐지 진행 중, OCR 진행 중, AI 합성 판별 진행 중**
-
-JSON
-
-```json
-{
-  "step": "DETECTION",
-  "status": "IN_PROGRESS",
-  "message": "메모 영역을 탐지하는 중입니다."
-}
 ```
 
-#### **[단계 4] 모든 작업 완료 (최종 결과 전달 및 스트림 종료)**
+| 항목               | 실측                                                                                                                                                                           |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 응답 헤더          | `200`, `content-type: text/event-stream; charset=utf-8`, `cache-control: no-cache`, `x-accel-buffering: no` (HTTP/2라 `connection` 헤더 없음)                                  |
+| **이벤트 이름**    | **`event:` 이름이 붙어 옴: `progress`, `completed`, `failed`** → 브라우저 `EventSource.onmessage`로는 받을 수 없고 이름별 `addEventListener`가 필요                            |
+| 데이터             | 각 이벤트의 `data:` 는 한 줄 JSON. 이벤트 사이는 빈 줄                                                                                                                         |
+| 첫 이벤트          | 연결 직후(약 0.05초)에 현재 단계의 `progress` 가 즉시 옴. 검색은 `FETCH`, `SEARCH` 두 개가 연달아 옴                                                                           |
+| 하트비트           | 확인한 약 11초 동안 주석(`:`) 형태의 하트비트 없음                                                                                                                             |
+| 종료               | `completed` 또는 `failed` 전송 직후 서버가 연결을 닫음 (스트림 종료)                                                                                                           |
+| 끝난 작업에 재연결 | 연결 즉시(약 0.05초) 이벤트를 다시 보내고 닫음. 분석(실패 작업): `progress(DETECTION)` + `failed`. 검색(완료 작업): `progress` 3개(`FETCH`,`SEARCH`,`SELECTION`) + `completed` |
+| 없는 jobId         | **SSE가 아니라 HTTP 404 JSON** (`DATA_NOT_FOUND`)                                                                                                                              |
 
-모든 파이프라인이 완료되면 최종 데이터 구조를 함께 담아 전송하고 연결이 종료됩니다.
+- ⚠️ **백엔드 확인 필요:** 실패가 항상 `failed` 이벤트로 오는지(실측은 이벤트로 옴), 502/504가 스트림 시작 전 HTTP 상태로도 올 수 있는지.
 
-JSON
+### 📝 v2 명세: 진행 단계 / 완료 이벤트
+
+- 분석 진행 단계: `DETECTION`(메모 탐지) → `OCR` → `CLASSIFICATION`(AI 합성 판별)
+- ✅ 이벤트의 `status` 값: `IN_PROGRESS`, `COMPLETED`, `FAILED`
+
+#### 완료 (정상 판정)
 
 ```json
 {
@@ -85,19 +111,14 @@ JSON
   "status": "COMPLETED",
   "message": "이미지 분석 및 합성 여부 판별이 완료되었습니다.",
   "data": {
-    "completedAt": "2026-11-13 22:50 분석",
+    "completedAt": "2026-11-29T08:24:05Z",
     "originalImageUrl": "https://storage.example.com/uploads/orig_abc123.jpg",
     "metadata": {
       "device": "Apple iPhone 15 Pro",
       "capturedAt": "2026-11-12 14:30",
       "editStatus": "NOT_EDITED"
     },
-    "boundingBox": {
-      "left": 0.123,
-      "top": 0.456,
-      "width": 0.2,
-      "height": 0.3
-    },
+    "boundingBox": { "left": 0.123, "top": 0.456, "width": 0.2, "height": 0.3 },
     "ocrText": "텍스트 탐지",
     "result": {
       "riskLevel": "HIGH",
@@ -110,168 +131,60 @@ JSON
 }
 ```
 
-#### **[단계 4-1] 판단 보류 (메모 미탐지 / 사진 품질 불량)**
+- ✅ **실측 확인 (재배포 후):** 정상 완료 응답을 받았고 구조가 v2와 일치합니다. 진행 이벤트는 `DETECTION`(연결 직후) → `OCR`(약 2~3초) → `CLASSIFICATION`(약 3~4초) → `completed`(약 4~7초) 순서였고, **완료 이벤트의 `step` 은 `CLASSIFICATION`** 입니다. (v2 예시의 `OCR` 아님)
+- ✅ 실측 값 예 (일부 생략): `metadata: {"device": null, "capturedAt": null, "editStatus": "NO_METADATA"}`, `ocrText: "중 고 왕 123\n11.20"` (OCR이 글자 사이에 공백을 넣음), `result: {"riskLevel": "HIGH", "probability": 0.9993, "overlayImageUrl": ".../heatmap.png?se=...", "reason": null}`, `ocrStatus: "COMPLETED"`.
+- ✅ 메모 없는 합성 이미지(회색 사각형만 있는 그림)는 `HOLD` 가 아니라 **회색 사각형을 메모로 탐지해 `HIGH`** 로 판정됐고 `ocrText: null`, `ocrStatus: "NO_TEXT"` 였습니다. ⚠️ `HOLD`(`NO_MEMO` / `LOW_QUALITY`) 응답은 아직 재현하지 못했습니다.
 
-메모 영역을 찾지 못했거나 사진 품질이 불량하여 판별할 수 없는 경우, 에러가 아닌 **정상 완료(`COMPLETED`)** 이벤트로 전달하며 `riskLevel`을 `HOLD`로 내려줍니다. 이 경우 `boundingBox`, `ocrText`, `probability`는 `null`이며, 판단 보류 사유는 `reason`으로 구분합니다. 이후 연결이 종료됩니다.
+#### 판단 보류 (HOLD)
 
-| reason      | 조건                                                                   | 화면 안내                                     |
-| ----------- | ---------------------------------------------------------------------- | --------------------------------------------- |
-| NO_MEMO     | 메모 후보가 없거나 탐지 점수가 기준에 미달                             | 상품과 메모가 함께 보이는 사진을 올려 주세요. |
-| LOW_QUALITY | 해상도가 낮거나 심하게 흐려 전체 사진 또는 메모 영역을 분석하기 어려움 | 메모가 선명하게 보이도록 다시 촬영해 주세요.  |
+`riskLevel: "HOLD"` + `reason`, `boundingBox` / `ocrText` / `probability` / `overlayImageUrl` 은 `null`, `ocrStatus: "SKIPPED"`, `step: "DETECTION"`. (📝 v2 명세)
 
-JSON
+| reason        | 조건 (📝 v2)                              |
+| ------------- | ----------------------------------------- |
+| `NO_MEMO`     | 메모 후보가 없거나 탐지 점수가 기준 미달  |
+| `LOW_QUALITY` | 해상도가 낮거나 심하게 흐려 분석이 어려움 |
 
-```json
-{
-  "success": true,
-  "step": "DETECTION",
-  "status": "COMPLETED",
-  "message": "이미지 내에서 메모 영역을 인식할 수 없어 판단을 보류합니다.",
-  "data": {
-    "completedAt": "2026-11-13 22:50 분석",
-    "originalImageUrl": "https://storage.example.com/uploads/orig_abc123.jpg",
-    "metadata": {
-      "device": null,
-      "capturedAt": null,
-      "editStatus": "UNKNOWN"
-    },
-    "boundingBox": null,
-    "ocrText": null,
-    "result": {
-      "riskLevel": "HOLD",
-      "probability": null,
-      "overlayImageUrl": null,
-      "reason": "NO_MEMO"
-    },
-    "ocrStatus": "SKIPPED"
-  }
-}
-```
+### 필드 정리
 
-\* 하위 항목의 필수 여부는 상위 객체가 null이 아닐 때를 기준으로 합니다.
+| 필드                             | v2 명세                                                                           | 상태                                                                                                                                                             |
+| -------------------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `completedAt`                    | **UTC ISO 8601** (`2026-11-29T08:24:05Z`). v1에서는 표시 문자열(`"… 분석"`)이었음 | ✅ 분석·검색 모두 ISO(`…Z`) 확인                                                                                                                                 |
+| `originalImageUrl`               | 원본 이미지 SAS URL                                                               | ✅ Azure Blob SAS URL, **유효 1시간**. 입력 PNG를 **JPEG로 재저장**하되 크기는 그대로(1200×940 → 1200×940)                                                       |
+| `metadata.device` / `capturedAt` | 문자열 또는 null. `capturedAt` 예시 `"2026-11-12 14:30"`                          | 📝 ⚠️ 시간대 표기 없음                                                                                                                                           |
+| `metadata.editStatus`            | `EDITED` / `NOT_EDITED` / `NO_METADATA` / `UNKNOWN`                               | ✅ **`NO_METADATA` 확인** (메타데이터 없는 이미지). ⚠️ 명세 표는 훼손된 채이고 `UNKNOWN` / `EDITED` / `NOT_EDITED` 는 아직 관찰하지 못함                         |
+| `boundingBox`                    | `left/top/width/height` 0~1 비율, 보류 시 null                                    | ✅ 확인 (소수점 8자리 이상의 긴 실수, 키 순서는 `top, left, width, height`)                                                                                      |
+| `ocrText`                        | OCR 실패 시 null                                                                  | ✅ 텍스트가 있으면 문자열, 없으면 null(`ocrStatus: NO_TEXT`)                                                                                                     |
+| `result.riskLevel`               | `LOW` / `MEDIUM` / `HIGH` / `HOLD`                                                | 📝                                                                                                                                                               |
+| `result.probability`             | 0~1 실수, HOLD 시 null                                                            | ✅ 0~1 실수 (소수 4자리, 예 `0.9993`)                                                                                                                            |
+| `result.overlayImageUrl`         | Grad-CAM 히트맵 이미지 URL, 보류·생성 실패 시 null                                | ✅ SAS URL(유효 1시간), **원본과 같은 크기(1200×940)의 RGBA PNG**. 메모 영역 주변(박스 + 여백)만 색이 있고 나머지는 투명 → 사진 전체를 덮는 오버레이로 사용 가능 |
+| `result.reason`                  | HOLD일 때만 값                                                                    | ✅ 정상 판정에서는 `null` (키는 존재). HOLD 값은 ⚠️ 미확인                                                                                                       |
+| `ocrStatus`                      | `COMPLETED` / `NO_TEXT` / `FAILED` / `SKIPPED`                                    | ✅ `COMPLETED`, `NO_TEXT` 확인 (`FAILED`, `SKIPPED` 는 미확인)                                                                                                   |
 
-| **필드명**         | **타입** | **필수 여부** | **설명**                                                                                                             |
-| ------------------ | -------- | ------------- | -------------------------------------------------------------------------------------------------------------------- |
-| success            | Boolean  | O             | 판별 성공 여부 (true/false)                                                                                          |
-| step               | String   | O             | 현재 진행 단계 (DETECTION, OCR, CLASSIFICATION) 판단 보류 시 판정이 확정된 단계 (DETECTION)                          |
-| status             | String   | O             | 현재 진행 상태 (IN_PROGRESS, COMPLETED)                                                                              |
-| message            | String   | O             | 전달할 상세 메세지                                                                                                   |
-| **data**           | Object   | O             | 분석 결과 데이터를 담는 객체Stus                                                                                     |
-| completedAt        | String   | O             | 분석 완료 시각                                                                                                       |
-| originalImageUrl   | String   | O             | 원본 이미지 SAS URL                                                                                                  |
-| **metadata**       | Object   | O             | 메타데이터 분석 결과 객체                                                                                            |
-| ㄴ device          | String   | X             | 촬영 기기 모델명, 정보가 없으면 null                                                                                 |
-| ㄴ capturedAt      | String   | X             | 촬영 일시, 정보가 없으면 null                                                                                        |
-| ㄴ editStatus      | String   | O             | 편집 프로그램 사용 상태 (EDITED / NOT_EDITED / UNKNOWN)                                                              |
-| **boundingBox**    | Object   | X             | Azure 객체 탐지 결과로 얻은 메모 영역 좌표 판단 보류 시 null 반환                                                    |
-| ㄴ left/top        | Float    | O             | 이미지의 좌측 상단을 기준(0,0)으로 바운딩 박스의 좌측 상단 x, y 좌표 (0~1 사이의 실수)                               |
-| ㄴ width/height    | Float    | O             | 바운딩 박스 너비와 높이 (0~1 사이의 실수)                                                                            |
-| ocrText            | String   | X             | ocr 탐지 실패시 null 반환                                                                                            |
-| **result**         | Object   | O             | 합성 여부 판별 결과를 담는 객체                                                                                      |
-| ㄴ riskLevel       | String   | O             | 최종 합성 여부 판별 결과 (LOW, MEDIUM, HIGH, HOLD)                                                                   |
-| ㄴ probability     | Float    | X             | 최종 합성 의심 확률 (0~1 사이의 실수) 판단 보류(HOLD) 시 null 반환                                                   |
-| ㄴ overlayImageUrl | String   | X             | 오버레이할 Grad-CAM 히트맵 이미지 url 판단 보류 혹은 생성 실패 시 null 반환                                          |
-| ㄴ reason          | String   | X             | 판단 보류 사유 (NO_MEMO: 메모 미탐지, LOW_QUALITY: 사진 품질 불량) riskLevel이 HOLD일 때만 값이 있고, 그 외에는 null |
-| ocrStatus          | String   | O             | ocr 탐지 상태(COMPLETED, NO_TEXT, FAILED, SKIPPED)                                                                   |
+- ✅ 완료 이벤트의 `step` 은 실측에서 `CLASSIFICATION` 입니다. (v2 예시 `OCR` 은 오타로 보임 — 명세 정정 필요) 프론트는 `step` 이 아니라 `status` 와 `data` 로 완료를 판정합니다.
 
-- 이벤트별 필수 필드 정리
+### 분석 파이프라인 실패 이력 (재배포로 해결 확인)
 
-| 상태        | 필수 필드                                                   | 의미                               |
-| ----------- | ----------------------------------------------------------- | ---------------------------------- |
-| IN_PROGRESS | `step`, `status`, `message`                                 | 현재 단계 진행 중                  |
-| COMPLETED   | `success: true`, `step`, `status`, `message`, `data`        | 일반 판정 또는 판단 보류 결과 반환 |
-| FAILED      | `success: false`, `step`, `status`, `message`, `error_code` | 분석 실패                          |
-
-- boundingBox 계산방법
-  - `실제_X좌표 (Left) = left * 이미지_전체_너비(Width)`
-  - `실제_Y좌표 (Top) = top * 이미지_전체_높이(Height)`
-  - `실제_너비 (Box Width) = width * 이미지_전체_너비(Width)`
-  - `실제_높이 (Box Height) = height * 이미지_전체_높이(Height)`
+- 1차 배포에서는 합성 이미지 2장 모두 1.7~4.4초 만에 `DETECTION` 단계에서 `FAILED` / `INTERNAL_SERVER_ERROR` 로 끝났습니다.
+- 백엔드 재배포 후(2026-12-01) 같은 이미지 2장이 모두 정상 완료됐습니다. (실측: 약 4~7초)
 
 ## 3. 분석 결과 재조회
 
-SSE 연결이 끊겼거나 새로고침으로 스트림을 놓친 경우, `jobId`로 현재 작업 상태와 결과를 다시 조회합니다. 완료된 작업의 `data` 구조는 2번 스트리밍의 최종 이벤트와 동일합니다.
+- `GET /api/v1/images/analyze/{jobId}` — SSE를 놓쳤거나 새로고침한 경우
 
-- **URL:** `GET /api/v1/images/analyze/{jobId}`
-- **Accept:** `application/json`
+| 상태       | ✅ 실측 응답 (모두 HTTP 200)                                                                                                                                                          |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 진행 중    | `{"success":true,"step":"DETECTION","status":"IN_PROGRESS","message":"메모 영역을 탐지하는 중입니다."}`                                                                               |
+| 실패       | `{"success":false,"step":"DETECTION","status":"FAILED","message":"서버 내부 오류가 발생했습니다.","error_code":"INTERNAL_SERVER_ERROR"}` — **HTTP 에러가 아니라 200** 으로 옴         |
+| 완료       | ✅ SSE `completed` 와 **같은 봉투 구조**(`success`, `step`, `status`, `message`, `data`). 조회할 때마다 `originalImageUrl` / `overlayImageUrl` 의 SAS 서명이 새로 발급됨(만료 +1시간) |
+| 없는 jobId | `404` `DATA_NOT_FOUND` "해당 데이터를 찾을 수 없습니다."                                                                                                                              |
 
-### 1) 요청 (Request)
+## 4. 이미지 검색 — 진행 스트리밍 (SSE) 과 재조회
 
-**Path Parameters**
+- 진행 단계: `FETCH` → `SEARCH` → `SELECTION` (✅ 실측 확인)
+- `GET /api/v1/images/search/stream/{jobId}` — 프레이밍은 위 2번의 실측과 같음 (✅ `progress` ×3 → `completed`)
+- ✅ 실측 소요: 첫 검색 약 10.9초, 같은 이미지 재검색 약 8.8초 (새 jobId가 발급되고 속도 차이가 작아 ⚠️ 해시 캐시 효과는 확인되지 않음)
 
-- `jobId`: 1단계에서 발급받은 작업 고유 ID (String)
-
-### 2) 응답 (Response: `200 OK`)
-
-작업 상태(`status`)에 따라 응답이 달라집니다. 존재하지 않는 `jobId`는 `404 Not Found`(`DATA_NOT_FOUND`)를 반환합니다.
-
-**완료 (COMPLETED):** 2번 스트리밍의 [단계 4] 또는 단계 4-1과 동일한 구조로 반환합니다.
-
-**진행 중 (IN_PROGRESS)**
-
-```json
-{
-  "success": true,
-  "step": "OCR",
-  "status": "IN_PROGRESS",
-  "message": "OCR을 진행하는 중입니다."
-}
-```
-
-**실패 (FAILED)**
-
-```json
-{
-  "success": false,
-  "step": "CLASSIFICATION",
-  "status": "FAILED",
-  "message": "이미지 분석 서버와의 통신 중 오류가 발생했습니다.",
-  "error_code": "EXTERNAL_API_ERROR"
-}
-```
-
-- 재조회 결과가 진행 중(`IN_PROGRESS`)이면 클라이언트는 `GET /api/v1/images/analyze/stream/{jobId}`로 SSE를 다시 연결할 수 있습니다.
-
-## 4. 이미지 검색(B) - 실시간 진행 상황 및 결과 스트리밍 (SSE)
-
-이미지 도용 확인 화면에서 사용하는 API입니다. 업로드한 이미지가 웹에 이미 게시되어 있는지 검색하여, 해당 페이지의 링크와 미리보기 정보를 반환합니다. AI 인증 이미지 진위 검증(1~3번)과는 완전히 별개의 기능이므로 AI 분석 결과와 무관하게 이미지를 직접 업로드하여 사용합니다.
-
-서버는 업로드된 이미지를 저장소에 올린 뒤, 해당 이미지의 SAS URL로 SerpApi의 Google Lens API를 호출합니다. 유사도 점수는 계산하거나 제공하지 않으며, 클라이언트는 응답의 링크와 미리보기 정보를 그대로 노출합니다.
-
-- **URL:** `GET /api/v1/images/search/stream/{jobId}`
-- **Content-Type:** `text/event-stream`
-
-### 1) 요청 (Request)
-
-- **Path Parameters**
-  - `jobId`: 1단계(이미지 업로드 및 작업 생성 과정)에서 발급받은 작업 고유 ID (String)
-- **Headers**
-  - `Accept: text/event-stream`
-
-### 2) 응답 (Response: `200 OK`)
-
-- **Headers**
-  - `Content-Type: text/event-stream`
-  - `Cache-Control: no-cache`
-  - `Connection: keep-alive`
-
-### 3) 스트리밍 데이터 구조
-
-작업 진행에 따라 서버가 순차적으로 전송하는 이벤트 메시지 포맷입니다.
-
-#### **[단계 1, 2, 3] 이미지 가져오는 중, 이미지 검색 중, 검색 결과 정리하는 중**
-
-```json
-{
-  "step": "FETCH",
-  "status": "IN_PROGRESS",
-  "message": "이미지를 가져오는 중입니다."
-}
-```
-
-#### **[단계 4] 모든 작업 완료 (최종 결과 전달 및 스트림 종료)**
-
-**JSON**
+### ✅ 완료 이벤트 (실측, 값은 일부 생략)
 
 ```json
 {
@@ -280,172 +193,105 @@ SSE 연결이 끊겼거나 새로고침으로 스트림을 놓친 경우, `jobId
   "status": "COMPLETED",
   "message": "이미지 검색을 완료하였습니다.",
   "data": {
-    "completedAt": "2026-11-13 22:50 검색",
-    "imageUrl": "https://storage.example.com/searches/query_abc123.jpg",
-    "exactMatchesCount": 1,
-    "visualMatchesCount": 1,
-    "exactMatches": [
-      {
-        "pageUrl": "https://example.com/original-post/123",
-        "pageTitle": "원본 게시글 제목",
-        "source": "example.com",
-        "thumbnailUrl": "https://example.com/thumb/123.jpg"
-      }
-    ],
+    "completedAt": "2026-12-01T06:44:49Z",
+    "imageUrl": "https://tagitstorage.blob.core.windows.net/tagit-images/search/<jobId>/original.jpg?se=...&sp=r&sig=...",
+    "exactMatchesCount": 0,
+    "visualMatchesCount": 3,
+    "exactMatches": [],
     "visualMatches": [
       {
-        "pageUrl": "https://example.com/similar-post/456",
-        "pageTitle": "유사 게시글 제목",
-        "source": "example.com",
-        "thumbnailUrl": "https://example.com/thumb/456.jpg"
+        "source": "Amazon.com",
+        "pageUrl": "https://www.amazon.com/...",
+        "pageTitle": "Pantone TPG 8.5X11 Sheet 15-0318 Sage Green: Amazon.com ...",
+        "thumbnailUrl": "https://encrypted-tbn0.gstatic.com/images?q=tbn:..."
       }
     ]
   }
 }
 ```
 
-검색 결과가 없는 경우 에러가 아닌 정상 응답으로, 두 배열을 빈 배열(`[]`)로 반환합니다.
+- ✅ `completedAt` 은 UTC ISO. `imageUrl` 은 Azure Blob SAS URL이며 `se`(만료) 가 완료 시각 + **1시간**.
+- ✅ `visualMatches` 안에 같은 `pageUrl` 이 중복될 수 있음 (LEGO 2건).
+- ✅ 게시일 필드는 없음 (프론트는 게시일 표시를 생략).
+- ⚠️ **백엔드 확인 필요:** SAS URL 1시간 만료 후 결과 화면·공유 링크의 이미지 처리 (공유 조회 시 새로 서명되는지).
 
-| **필드명**         | **타입** | **필수 여부** | **설명**                                                                                                 |
-| ------------------ | -------- | ------------- | -------------------------------------------------------------------------------------------------------- |
-| success            | Boolean  | O             | 검색 성공 여부 (true/false)                                                                              |
-| step               | String   | O             | 현재 진행 단계 (FETCH, SEARCH, SELECTION)                                                                |
-| status             | String   | O             | 현재 진행 상태 (IN_PROGRESS, COMPLETED)                                                                  |
-| message            | String   | O             | 전달할 상세 메세지                                                                                       |
-| data               | Object   | O             | 검색 결과 데이터를 담는 객체                                                                             |
-| completedAt        | String   | O             | 분석 완료 시각                                                                                           |
-| imageUrl           | String   | O             | 검색에 사용한 업로드 이미지 SAS URL                                                                      |
-| exactMatchesCount  | Integer  | O             | 탐지된 동일 이미지의 개수 (0~3)                                                                          |
-| visualMatchesCount | Integer  | O             | 탐지된 유사 이미지의 개수(0~3)                                                                           |
-| exactMatches       | Array    | O             | 동일 이미지가 포함된 웹 페이지 목록 (Google Lens 정확히 일치), 미탐지 시 빈 배열 (최대 3개)              |
-| visualMatches      | Array    | O             | 시각적으로 유사한 이미지가 포함된 웹 페이지 목록 (Google Lens 시각적 일치), 미탐지 시 빈 배열 (최대 3개) |
-| ㄴ pageUrl         | String   | O             | 탐지된 웹 페이지 링크 (링크 이동 및 임베드 미리보기에 사용)                                              |
-| ㄴ pageTitle       | String   | X             | 탐지된 웹 페이지 제목, 정보가 없으면 null                                                                |
-| ㄴ source          | String   | X             | 탐지된 웹 페이지의 출처(사이트명), 정보가 없으면 null                                                    |
-| ㄴ thumbnailUrl    | String   | X             | 미리보기용 썸네일 이미지 url, 정보가 없으면 null                                                         |
+### ✅ 검색 재조회 `GET /api/v1/images/search/{jobId}` (v2 명세에 없음, Swagger에만 있음)
 
-**서버 동작**
+| 상태       | ✅ 실측 응답 (HTTP 200)                                                                       |
+| ---------- | --------------------------------------------------------------------------------------------- |
+| 진행 중    | `{"success":true,"step":"SEARCH","status":"IN_PROGRESS","message":"이미지를 검색 중입니다."}` |
+| 완료       | SSE `completed` 와 **같은 봉투 구조** (`success`, `step`, `status`, `message`, `data`)        |
+| 없는 jobId | `404` `DATA_NOT_FOUND`                                                                        |
 
-- 하나의 검색 요청에서 SerpApi Google Lens API를 두 번 호출합니다. (`type=exact_matches` → `exactMatchImages`, `type=visual_matches` → `similarImages`)
-- 둘 중 하나라도 SerpApi 호출에 실패하면 `502 Bad Gateway`(`EXTERNAL_API_ERROR`), 시간이 초과되면 `504 Gateway Timeout`(`EXTERNAL_API_TIMEOUT`)을 반환합니다.
-- SerpApi는 이미지 파일이 아니라 공개 접근이 가능한 이미지 URL을 입력으로 받으므로, 업로드된 이미지는 외부에서 접근 가능한 URL로 저장합니다.
-- 동일한 이미지(해시 기준)를 다시 검색하면 SerpApi를 재호출하지 않고 저장된 검색 결과를 반환합니다. (SerpApi 호출 횟수 절약)
-- 유사도(similarity) 값은 제공하지 않습니다. → 만약 유사도 값이 필요하다면, 높음 / 중간 / 낮음의 범위값으로 제공합니다.
+- ⚠️ 명세서에 반영 필요.
+- 📝 v2: 검색 실패는 502 `EXTERNAL_API_ERROR`, 504 `EXTERNAL_API_TIMEOUT`. ⚠️ 실측 미확인 (실패한 검색 작업을 만나지 못함).
 
-## **5. 공유 링크**
+## 5. 공유 링크
 
-- **별도의 공유 ID를 발급 X → jobId를 shareId(공유 링크 식별자)로 간주**
+- 📝 v2: jobId를 shareId로 간주. `POST /shares/analysis`, `POST /shares/search` (body `{"jobId": "..."}`) → `{ "success": true, "data": { "shareUrl": "...", "expiresAt": "2026-11-20T23:59:59Z" } }`
+- 📝 v2: 조회 `GET /shares/analysis/{jobId}`, `/shares/search/{jobId}` → 404(없음), 410(만료), 200(결과 `data`)
 
-### 1) 공유 링크 생성
+### ✅ 실측 (재배포 후)
 
-- URL: `POST /api/v1/shares/analysis` (이미지 분석 결과)
+| 요청                                       | 결과                                                                                                                                                                      |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /shares/search` (완료된 검색 작업)   | `200` `{"success":true,"data":{"shareUrl":"http://localhost:5173/user/share/search/{jobId}","expiresAt":"2026-12-08T11:02:21Z"}}`                                         |
+| `POST /shares/analysis` (완료된 분석 작업) | `200` `shareUrl` = `http://localhost:5173/user/share/analysis/{jobId}`, `expiresAt` = 생성 후 7일                                                                         |
+| 같은 jobId로 재공유                        | 같은 `expiresAt` 반환 (만료가 갱신되지 않고 기존 공유가 그대로 반환됨)                                                                                                    |
+| `GET /shares/{analysis,search}/{jobId}`    | `200` `{"success": true, "data": {...}}`. **`expiresAt` 이 최상위가 아니라 `data` 안에 포함**. 결과 데이터는 SSE 완료 `data` 와 같고 이미지 SAS URL은 조회 시 새로 서명됨 |
+| 공유 생성 전 조회                          | `404` `DATA_NOT_FOUND` "공유 링크를 찾을 수 없습니다."                                                                                                                    |
 
-  `POST /api/v1/shares/search` (이미지 검색 결과)
-
-- 요청 (Request): { "jobId": "a1b2c3d4-..." }
-- 동작:
-  1. DB에서 jobId에 해당하는 결과 데이터 조회
-  2. 데이터가 없으면 **404 Not Found** 반환
-  3. 결과의 riskLevel이 `HOLD`라면 공유 링크를 생성하지 않고 **403 Forbidden** 반환
-  4. 정상 결과라면 공유 링크 생성 후 **200 OK** 반환
-- 응답 (Response): `200 OK`
-
-```json
-{
-  "success": true,
-  "data": {
-    "shareUrl": "https://your-service.com/share/analysis/a1b2c3d4-...",
-    "expiresAt": "2026-11-20T23:59:59Z"
-  }
-}
-```
-
-### 2) 공유된 결과 조회
-
-- URL: `GET /api/v1/shares/analysis/{jobId}` (이미지 분석 결과)
-
-  `GET /api/v1/shares/search/{jobId}` (이미지 검색 결과)
-
-- 동작:
-  1. DB에서 jobId에 해당하는 결과 데이터 조회
-  2. 데이터가 없으면 404 Not Found 반환
-  3. 현재 시각이 expiresAt을 초과했는지 검사 → 초과했다면 410 Gone(만료된 페이지)응답
-  4. 정상 유효 기간 내라면 최종 분석 결과 JSON 반환. 200 OK
-
-  ```json
-  {
-    "success": true,
-    "data": {
-      "completedAt": "2026-11-13 22:50 분석",
-      "originalImageUrl": "https://storage.example.com/uploads/orig_abc123.jpg",
-      "metadata": {
-        "device": "Apple iPhone 15 Pro",
-        "capturedAt": "2026-11-12 14:30",
-        "editStatus": "NOT_EDITED",
-      },
-      "boundingBox": {
-        "left": 0.123,
-        "top": 0.456,
-        "width": 0.200,
-        "height": 0.300
-      },
-      "ocrText": "텍스트 탐지",
-      "result": {
-        "riskLevel": "HIGH",
-        "probability": 0.9423,
-        "overlayImageUrl": "https://storage.example.com/results/gradcam_overlay_abc123.png"
-        "reason": null,
-      },
-      "ocrStatus": "COMPLETED"
-    }
-  }
-  ```
+- `shareUrl` 의 기본 주소는 서버 환경변수(현재 `http://localhost:5173/user`)로 설정되며, 서버가 `/share/{type}/{jobId}` 를 이어 붙입니다. (초기에는 환경변수가 `.../user/share` 라서 `share` 가 두 번 붙는 문제가 있었고 수정됨)
+- Vercel 배포 후에는 환경변수와 CORS에 배포 도메인을 추가해야 합니다. (⚠️ 백엔드 작업)
+- ⚠️ **백엔드 확인 필요:**
+  - HOLD 공유 시 `403 SHARE_NOT_ALLOWED` — 판단 보류 결과를 만들지 못해 확인하지 못함
+  - 410 만료 동작 (7일 대기 필요)
+  - 환경변수가 비어 있을 때의 기본값 동작
 
 ## 6. 예외 응답
 
-- **예시 : 이미지 파일 형식이 잘못된 경우**
+- 📝 v2 형식: `{"success": false, "error_code": "...", "message": "..."}`
 
-JSON
+| HTTP | error_code                | 출처                   | 상황                                                                                                                  |
+| ---- | ------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 400  | `EMPTY_FILE`              | ✅ 실측 (⚠️ v2에 없음) | 업로드 `image` 누락                                                                                                   |
+| 403  | `SHARE_NOT_ALLOWED`       | 📝 v2                  | 판단 보류 결과 공유                                                                                                   |
+| 404  | `DATA_NOT_FOUND`          | ✅ 실측                | 사용자 API 전 엔드포인트의 없는 jobId (재조회·스트림·공유 조회). 공유 조회의 메시지는 "공유 링크를 찾을 수 없습니다." |
+| 410  | `DATA_EXPIRED`            | 📝 v2                  | 공유 링크 만료 (실측 불가: 7일 대기 필요)                                                                             |
+| 413  | `IMAGE_SIZE_EXCEEDED`     | ✅ 실측                | 용량 초과                                                                                                             |
+| 415  | `INVALID_IMAGE_EXTENSION` | ✅ 실측                | 이미지 형식 오류                                                                                                      |
+| 500  | `INTERNAL_SERVER_ERROR`   | ✅ 실측 (1차 배포)     | 분석 파이프라인(`DETECTION`) 실패, 공유 생성 실패 — 재배포 후 해결                                                    |
+| 502  | `EXTERNAL_API_ERROR`      | 📝 v2                  | 외부 API 통신 오류                                                                                                    |
+| 504  | `EXTERNAL_API_TIMEOUT`    | 📝 v2                  | 외부 API 시간 초과                                                                                                    |
 
-```json
-{
-  "success": false,
-  "error_code": "INVALID_IMAGE_EXTENSION",
-  "message": "지원하지 않는 이미지 형식입니다."
-}
-```
+- ✅ 사용자 엔드포인트는 형식이 이상한 jobId(공백 등)도 422가 아니라 404 `DATA_NOT_FOUND` 로 응답합니다. (`JOB_NOT_FOUND` 는 관리자 상세 전용)
+- Swagger는 모든 엔드포인트에 FastAPI 기본 422 `{detail: [...]}` 를 표시하지만, 실측한 범위에서는 `image` 누락이 422가 아니라 400 `EMPTY_FILE` 이었습니다.
 
-| **필드명** | **타입** | **필수 여부** | **설명**                    |
-| ---------- | -------- | ------------- | --------------------------- |
-| success    | Boolean  | O             | 판별 성공 여부 (true/false) |
-| error_code | String   | O             | 예외 발생 원인              |
-| message    | String   | O             | 전달할 상세 메시지          |
+## 7. 백엔드 확인이 필요한 항목 (재배포 후 갱신본)
 
-- **에러 코드 목록**
+**해결 확인**
 
-| **HTTP 상태**              | **에러 발생 원인(error_code)** | **전달할 상세 메시지 (message)**                  | 상황                              |
-| -------------------------- | ------------------------------ | ------------------------------------------------- | --------------------------------- |
-| 403 Forbidden              | SHARE_NOT_ALLOWED              | 판단 보류 결과는 공유할 수 없습니다.              | 공유 링크 생성                    |
-| 404 Not Found              | DATA_NOT_FOUND                 | 해당 데이터를 찾을 수 없습니다.                   | 공유 링크                         |
-| 410 Gone                   | DATA_EXPIRED                   | 데이터의 유효 기간이 만료되었습니다.              | 공유 링크                         |
-| 413 Payload Too Large      | IMAGE_SIZE_EXCEEDED            | 업로드 가능한 최대 용량을 초과했습니다.           | 이미지 업로드 및 작업 생성        |
-| 415 Unsupported Media Type | INVALID_IMAGE_EXTENSION        | 지원하지 않는 이미지 형식입니다.                  | 이미지 업로드 및 작업 생성        |
-| 500 Internal Server Error  | INTERNAL_SERVER_ERROR          | 서버 내부 오류가 발생했습니다.                    |                                   |
-| 502 Bad Gateway            | EXTERNAL_API_ERROR             | 이미지 분석 서버와의 통신 중 오류가 발생했습니다. | 실시간 진행 상황 및 결과 스트리밍 |
-| 504 Gateway Timeout        | EXTERNAL_API_TIMEOUT           | 이미지 분석 요청 시간이 초과되었습니다.           | 실시간 진행 상황 및 결과 스트리밍 |
+- 분석 `DETECTION` 500 → 해결 (정상 완료 응답 확인)
+- 공유 생성 500 → 해결, `shareUrl` 경로 중복 → 해결, 공유 조회 `expiresAt` → 추가됨(`data` 안)
+- 완료 이벤트 `step` 은 `CLASSIFICATION` 으로 확인
 
-## 7. 백엔드 폴더 구조 예시
+**남은 확인**
 
-```
-tagit_BE/
-├── main.py                    # FastAPI 앱 실행 진입점
-├── routers/                   # API 엔드포인트(주소) 담당 폴더
-│   └── image_router.py        # POST /api/v1/images/analyze 정의
-│   └── search_router.py       # POST /api/v1/images/search (이미지 도용 확인) 정의
-│   └── share_router.py        # POST/GET /api/v1/shares 관련 엔드포인트
-└── services/                  # 라우터 밖의 핵심 비즈니스 로직 폴더
-    ├── azure_service.py       # Azure Custom Vision 및 OCR API 호출 담당
-    └── image_processor.py     # 이미지 크롭 및 전처리 담당
-    └── web_search_service.py  # SerpApi Google Lens API 호출 및 검색 결과 가공·캐싱 담당
-    └── share_service.py       # 공유 데이터 저장, 7일 만료기한 검증 로직 담당
-```
+1. 판단 보류(`HOLD`, `NO_MEMO` / `LOW_QUALITY`) 응답과 공유 403(`SHARE_NOT_ALLOWED`) — 테스트에 쓴 합성 이미지는 회색 사각형도 메모로 탐지되어 재현하지 못함
+2. `editStatus` 값 목록 확정 (`NO_METADATA` 확인, `UNKNOWN` 사용 여부)
+3. `capturedAt` 시간대, `ocrStatus` 의 `FAILED` / `SKIPPED` 발생 조건
+4. `GET /images/search/{jobId}` 를 명세에 반영, 업로드 `image` 누락 시 `400 EMPTY_FILE` 반영, 손상 이미지의 에러 코드, 용량 상한
+5. 공유 조회 응답의 `expiresAt` 위치(`data` 안)를 명세에 반영, 검색 공유 응답 예시, 410 만료 동작
+6. 이미지·히트맵 SAS URL 유효시간(1시간) 이후 처리 (조회 시 재서명되는 것은 확인)
+7. SSE: 실패가 항상 `failed` 이벤트인지, 하트비트 필요 여부 (프록시 유휴 연결)
+8. 검색 결과에 같은 페이지가 중복될 수 있음 (의도된 동작인지), 검색 해시 캐시 동작
+9. CORS에 Vercel 운영·프리뷰 도메인 추가 (현재 `localhost:5173`, `127.0.0.1:5173` 만 허용), 공유 URL 환경변수도 배포 도메인으로 변경
+10. 콜드스타트(첫 요청 34~37초): 시연·발표 전에 최소 복제본 상향 또는 `GET /` 워밍업. (프론트는 업로드 화면에서 워밍업을 호출함)
+11. Swagger 응답 모델(`response_model`) 추가, 명세서 JSON 샘플 문법 오류(쉼표)와 오타(`객체Stus`) 정정
+
+## 8. 프론트 처리 방침 (참고)
+
+- `completedAt` 이 UTC ISO면 한국 시간 `YYYY.MM.DD HH:mm 분석/검색` 으로 변환해 표시합니다.
+- `editStatus` 의 모르는 값과 `riskLevel` 의 모르는 값은 각각 `UNKNOWN`, 판단 보류로 처리해 화면이 깨지지 않게 합니다.
+- SSE는 `progress` / `completed` / `failed` 이름별 수신과 이름 없는 이벤트 수신을 함께 처리하고, 분기는 이벤트 이름이 아니라 `data.status` 로 합니다. 완료·실패를 받으면 직접 연결을 닫고, 연결이 끊기면 재조회로 복구합니다.
+- 업로드 POST는 자동으로 다시 보내지 않습니다. (중복 작업·비용 방지) 오래 걸리면 안내 문구만 바꿉니다.

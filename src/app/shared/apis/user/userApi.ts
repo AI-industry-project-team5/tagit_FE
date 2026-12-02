@@ -13,6 +13,7 @@ import type { Feature } from '@shared/types/feature';
 import type { ShareType } from '@shared/apis/types/userApi';
 import type {
   AnalysisJobState,
+  SearchJobState,
   SharedResultView,
 } from '@shared/types/userResult';
 
@@ -25,8 +26,8 @@ export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false';
 
 const gateway: UserGateway = USE_MOCK ? mockGateway : realGateway;
 
-/** 검색 결과 재조회 가능 여부 (명세에 재조회 API 가 없어 실제 서버에서는 불가) */
-export const CAN_RESTORE_SEARCH_RESULT = Boolean(gateway.getSearchResult);
+/** 콜드스타트 워밍업은 페이지를 연 뒤 한 번만 요청합니다. */
+let warmedUp = false;
 
 export interface ShareLink {
   type: ShareType;
@@ -81,19 +82,36 @@ export const userApi = {
     return { state: 'in-progress' };
   },
 
-  /** 검색 결과 재조회 — 지원하지 않으면 null */
-  async getSearchResult(jobId: string) {
-    if (!gateway.getSearchResult) {
-      return null;
+  /** 검색 결과 재조회 (새로고침·연결 끊김 복구용, 분석과 같은 방식) */
+  async getSearchResult(jobId: string): Promise<SearchJobState> {
+    const event = await gateway.getSearchResult(jobId);
+
+    if (event.status === 'COMPLETED') {
+      return {
+        state: 'completed',
+        result: mapSearchResult(jobId, event.data),
+      };
     }
+    if (event.status === 'FAILED') {
+      // 재조회 응답에는 이미지 주소가 없습니다. (Mock 에서만 샘플 사진을 보여줌)
+      return {
+        state: 'failed',
+        result: createFailedSearchResult(jobId, USE_MOCK ? MOCK_PHOTO_URL : ''),
+      };
+    }
+    return { state: 'in-progress' };
+  },
+
+  /** 서버 콜드스타트 대비 워밍업 (실패해도 무시, 한 번만 호출) */
+  async warmUp() {
+    if (warmedUp || !gateway.warmUp) {
+      return;
+    }
+    warmedUp = true;
     try {
-      return mapSearchResult(jobId, await gateway.getSearchResult(jobId));
-    } catch (error) {
-      // 외부 검색 오류(5xx)는 "검색 실패" 결과(M-07)로 보여줍니다.
-      if (error instanceof ApiError && error.status >= 500) {
-        return createFailedSearchResult(jobId, USE_MOCK ? MOCK_PHOTO_URL : '');
-      }
-      throw error;
+      await gateway.warmUp();
+    } catch {
+      // 워밍업 실패는 무시합니다.
     }
   },
 
@@ -116,7 +134,7 @@ export const userApi = {
         return {
           kind: 'ai',
           result: mapAnalysisResult(jobId, response.data),
-          expiresAt: response.expiresAt ?? null,
+          expiresAt: response.data.expiresAt ?? response.expiresAt ?? null,
         };
       }
 
@@ -124,7 +142,7 @@ export const userApi = {
       return {
         kind: 'similar',
         result: mapSearchResult(jobId, response.data),
-        expiresAt: response.expiresAt ?? null,
+        expiresAt: response.data.expiresAt ?? response.expiresAt ?? null,
       };
     } catch (error) {
       if (error instanceof ApiError && error.status === 410) {

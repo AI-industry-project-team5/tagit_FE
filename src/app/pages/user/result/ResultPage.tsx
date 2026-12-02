@@ -80,7 +80,7 @@ const AiResultScreen = ({ jobId, mockRaw }: ResultScreenProps) => {
 
 /** 4-B 비슷한 이미지 결과 (기능 2) — 똑같은 사진·비슷한 사진·결과 없음·검색 실패 */
 const SimilarResultScreen = ({ jobId, mockRaw }: ResultScreenProps) => {
-  const { data: result, isError } = useSimilarResult(jobId, mockRaw);
+  const { data: job, isError } = useSimilarResult(jobId, mockRaw);
   const { toast, showToast } = useToast();
   const { share, sharing } = useShareLink('similar', jobId, showToast);
   const { startFeature, restartWith } = useStartFeature();
@@ -89,9 +89,19 @@ const SimilarResultScreen = ({ jobId, mockRaw }: ResultScreenProps) => {
   if (isError) {
     return <BackToMain />;
   }
-  if (!result) {
+  if (!job) {
     return null;
   }
+  // 아직 검색 중이면 진행 화면에서 이어서 처리합니다.
+  if (job.state === 'in-progress') {
+    return (
+      <Navigate
+        to={withMockQuery(getAnalyzingPath('similar', jobId), mockRaw)}
+        replace
+      />
+    );
+  }
+  const { result } = job;
 
   const handleStart = async (feature: 'ai' | 'similar') => {
     if ((await startFeature(feature)) === 'failed') {

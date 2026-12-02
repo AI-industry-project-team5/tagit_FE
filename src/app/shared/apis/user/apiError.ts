@@ -8,6 +8,8 @@ export const API_ERROR_CODE = {
   DATA_EXPIRED: 'DATA_EXPIRED',
   IMAGE_SIZE_EXCEEDED: 'IMAGE_SIZE_EXCEEDED',
   INVALID_IMAGE_EXTENSION: 'INVALID_IMAGE_EXTENSION',
+  /** 명세에 없는 코드 (실측: image 누락·빈 파일 → 400) */
+  EMPTY_FILE: 'EMPTY_FILE',
   INTERNAL_SERVER_ERROR: 'INTERNAL_SERVER_ERROR',
   EXTERNAL_API_ERROR: 'EXTERNAL_API_ERROR',
   EXTERNAL_API_TIMEOUT: 'EXTERNAL_API_TIMEOUT',
@@ -49,7 +51,9 @@ export const toApiError = (error: unknown): ApiError => {
 };
 
 /** 업로드 오류를 업로드 바 오류 상태로 연결 (413 → 용량, 415 → 형식) */
-export const getUploadErrorType = (error: ApiError): 'size' | 'type' | null => {
+export const getUploadErrorType = (
+  error: ApiError
+): 'size' | 'type' | 'corrupt' | null => {
   if (
     error.status === 413 ||
     error.code === API_ERROR_CODE.IMAGE_SIZE_EXCEEDED
@@ -61,6 +65,9 @@ export const getUploadErrorType = (error: ApiError): 'size' | 'type' | null => {
     error.code === API_ERROR_CODE.INVALID_IMAGE_EXTENSION
   ) {
     return 'type';
+  }
+  if (error.code === API_ERROR_CODE.EMPTY_FILE) {
+    return 'corrupt';
   }
   return null;
 };

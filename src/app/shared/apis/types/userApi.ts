@@ -43,7 +43,8 @@ export interface CompletedEventDto<Step extends string, Data> {
   data: Data;
 }
 
-export type EditStatusDto = 'EDITED' | 'NOT_EDITED' | 'UNKNOWN';
+/** v2 명세서의 값 목록이 훼손되어 NO_METADATA·UNKNOWN 을 모두 허용합니다. (모르는 값은 UNKNOWN 처럼 처리) */
+export type EditStatusDto = 'EDITED' | 'NOT_EDITED' | 'NO_METADATA' | 'UNKNOWN';
 export type RiskLevelDto = 'LOW' | 'MEDIUM' | 'HIGH' | 'HOLD';
 export type HoldReasonDto = 'NO_MEMO' | 'LOW_QUALITY';
 export type OcrStatusDto = 'COMPLETED' | 'NO_TEXT' | 'FAILED' | 'SKIPPED';
@@ -76,6 +77,8 @@ export interface AnalysisResultDataDto {
     reason: HoldReasonDto | null;
   };
   ocrStatus: OcrStatusDto;
+  /** 공유 조회 응답에만 포함 (실측) */
+  expiresAt?: string;
 }
 
 export interface MatchDto {
@@ -93,6 +96,8 @@ export interface SearchResultDataDto {
   visualMatchesCount: number;
   exactMatches: MatchDto[];
   visualMatches: MatchDto[];
+  /** 공유 조회 응답에만 포함 (실측) */
+  expiresAt?: string;
 }
 
 export type AnalysisCompletedEventDto = CompletedEventDto<

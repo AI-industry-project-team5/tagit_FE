@@ -1,7 +1,10 @@
 /** 3927 → "3,927" */
 export const formatCount = (count: number) => count.toLocaleString('ko-KR');
 
-/** 비율 0~1 → "15.6%" (소수점 첫째 자리) */
+/** 서버 비율(이미 %) 15.6 → "15.6%" (소수점 첫째 자리) */
+export const formatPercent = (percent: number) => `${percent.toFixed(1)}%`;
+
+/** 점수 0~1 → "89.2%" (소수점 첫째 자리) */
 export const formatRatio = (ratio: number) => `${(ratio * 100).toFixed(1)}%`;
 
 /** AI 확률 0~1 → 정수 % (판단 불가면 null) */

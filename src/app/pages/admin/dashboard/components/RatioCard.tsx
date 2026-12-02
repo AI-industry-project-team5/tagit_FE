@@ -1,12 +1,12 @@
-import { formatCount, formatRatio } from '@pages/admin/utils/format';
+import { formatCount, formatPercent } from '@pages/admin/utils/format';
 
 interface RatioCardProps {
   totalCount: number;
   aiCount: number;
   realCount: number;
-  /** AI 의심 비율 0~1 (서버 값) */
+  /** AI 의심 비율 % (서버 값, 예: 15.6) */
   aiRatio: number;
-  /** 실제 촬영 추정 비율 0~1 (서버 값) */
+  /** 실제 촬영 추정 비율 % (서버 값, 예: 84.4) */
   realRatio: number;
 }
 
@@ -56,23 +56,23 @@ const RatioCard = ({
         ) : (
           <div
             role="img"
-            aria-label={`AI 생성·합성 의심 ${formatRatio(aiRatio)}, 실제 촬영 추정 ${formatRatio(realRatio)}`}
+            aria-label={`AI 생성·합성 의심 ${formatPercent(aiRatio)}, 실제 촬영 추정 ${formatPercent(realRatio)}`}
             className="flex h-[44px] origin-left animate-bar-grow gap-[4px] overflow-hidden rounded-[14px]"
           >
             {aiCount > 0 && (
               <div
                 className="flex min-w-[72px] items-center bg-verdict-danger pl-[14px]"
-                style={{ flexBasis: `${aiRatio * 100}%` }}
+                style={{ flexBasis: `${aiRatio}%` }}
               >
                 <span className="text-[15px] leading-[1.4] font-black text-white">
-                  {formatRatio(aiRatio)}
+                  {formatPercent(aiRatio)}
                 </span>
               </div>
             )}
             {realCount > 0 && (
               <div className="flex min-w-[72px] flex-1 items-center justify-end bg-brand-green-300 pr-[16px]">
                 <span className="text-[15px] leading-[1.4] font-black text-neutral-text">
-                  {formatRatio(realRatio)}
+                  {formatPercent(realRatio)}
                 </span>
               </div>
             )}

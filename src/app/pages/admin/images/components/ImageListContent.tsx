@@ -19,7 +19,8 @@ import {
   IMAGE_SORT_OPTIONS,
 } from '@pages/admin/images/constants/imageList';
 import { useImageListParams } from '@pages/admin/images/hooks/useImageListParams';
-import { formatCount, formatRatio } from '@pages/admin/utils/format';
+import { formatCount, formatPercent } from '@pages/admin/utils/format';
+import { getClassifiedSummary } from '@pages/admin/utils/summary';
 
 interface ImageListContentProps {
   category: AdminImageCategory;
@@ -76,7 +77,12 @@ const ImageListContent = ({ category }: ImageListContentProps) => {
     if (search)
       return `검색 결과 ${formatCount(data.pagination.total_items)}건`;
     if (counts?.[category] === 0) return '선택한 기간 0건';
-    return `전체 분석 ${formatCount(data.counts.total_count)}건 중 ${formatRatio(data.counts.category_ratio)}`;
+    // 판단 보류를 뺀 두 분류 기준 (대시보드와 같은 값)
+    const { totalCount, aiRatio, realRatio } = getClassifiedSummary(
+      data.counts.ai_suspected_count,
+      data.counts.real_estimated_count
+    );
+    return `전체 분석 ${formatCount(totalCount)}건 중 ${formatPercent(category === 'ai' ? aiRatio : realRatio)}`;
   };
 
   const renderContent = () => {

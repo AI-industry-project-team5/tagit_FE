@@ -70,7 +70,6 @@ const AnalysisProgressCard = ({
           alt=""
           className="size-full object-cover"
         />
-        <div className="absolute top-[47%] left-[53.75%] size-[38.3%] rounded-[6px] border-[2.5px] border-dashed border-brand-green-500" />
         <div className="absolute left-0 h-[3px] w-full animate-scan bg-brand-green-500" />
       </div>
 

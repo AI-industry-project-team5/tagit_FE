@@ -1,7 +1,11 @@
 import { DETAIL_COPY } from '@pages/admin/detail/constants/detailCopy';
 import type { DetailView } from '@pages/admin/detail/types/detailView';
-import { formatAnalysisId, toPercent } from '@pages/admin/utils/format';
-import { formatDateTime } from '@shared/utils/format';
+import {
+  formatAnalysisId,
+  formatCapturedAt,
+  toIsoDateTime,
+  toPercent,
+} from '@pages/admin/utils/format';
 import type { Verdict } from '@shared/types/analysis';
 import type {
   AdminEditStatus,
@@ -14,12 +18,13 @@ const VERDICT_BY_RISK: Record<AdminRiskLevel, Verdict> = {
   HIGH: 'danger',
   MEDIUM: 'suspicious',
   LOW: 'safe',
+  HOLD: 'hold',
 };
 
 /** 편집 기록 상태 → 메타데이터 카드 배지 (편집 기록 있음 / 정보 없음 / 특이사항 없음) */
 const METADATA_STATUS: Record<AdminEditStatus, MetadataStatus> = {
   EDITED: 'edited',
-  NONE: 'missing',
+  NO_METADATA: 'missing',
   NOT_EDITED: 'clean',
   UNKNOWN: 'clean',
 };
@@ -35,10 +40,12 @@ export const toDetailView = ({
   return {
     id,
     analysisId: formatAnalysisId(id),
-    completedAt: data.completedAt,
+    completedAt: toIsoDateTime(data.completedAt),
     imageUrl: data.originalImageUrl,
     // 확률이 없으면 판단 보류로 보여줍니다.
     verdict: percent === null ? 'hold' : VERDICT_BY_RISK[data.result.riskLevel],
+    // LOW 만 실제 촬영 추정, 나머지(MEDIUM·HIGH)는 AI 생성·합성 의심 탭
+    category: data.result.riskLevel === 'LOW' ? 'real' : 'ai',
     percent,
     memoBox: data.boundingBox,
     heatmapUrl: data.result.overlayImageUrl,
@@ -46,7 +53,7 @@ export const toDetailView = ({
     metadata: {
       status: METADATA_STATUS[editStatus],
       device,
-      capturedAt: capturedAt ? formatDateTime(capturedAt) : null,
+      capturedAt: capturedAt ? formatCapturedAt(capturedAt) : null,
       editor: editStatus === 'EDITED' ? DETAIL_COPY.editedEditor : null,
     },
     models: data.detail,

@@ -16,9 +16,6 @@ import VerdictCard from '@shared/components/result/VerdictCard';
 import { MOCK_QUERY_KEY } from '@shared/mocks/mockScenarios';
 import { parseAdminMock } from '@shared/mocks/mockAdminApi';
 
-/** AI 의심으로 분류하는 기준 (목록 분류와 같은 50%) */
-const AI_CATEGORY_PERCENT = 50;
-
 /**
  * A-03 검증 결과 상세 (AD-k 히트맵 생성 실패, AD-g 불러오기 실패 포함)
  * 사진·의심도·메모 글씨·메타데이터 카드는 사용자 결과 화면(4-A)과 같은
@@ -32,9 +29,7 @@ const AnalysisDetailPage = () => {
   const { data, error, isPending, isError, isFetching, refetch } =
     useImageDetailQuery(analysisId, scenario);
 
-  const listPath = getAdminImagesPath(
-    data?.percent != null && data.percent < AI_CATEGORY_PERCENT ? 'real' : 'ai'
-  );
+  const listPath = getAdminImagesPath(data?.category ?? 'ai');
   // 목록·대시보드에서 왔으면 보던 화면(탭·기간·검색·페이지)으로 돌아갑니다.
   const backPath =
     (location.state as DetailLocationState | null)?.from ?? listPath;

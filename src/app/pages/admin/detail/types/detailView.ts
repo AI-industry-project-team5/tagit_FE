@@ -1,3 +1,4 @@
+import type { AdminImageCategory } from '@routes/path';
 import type { BoundingBox, Verdict } from '@shared/types/analysis';
 import type { MetadataInfo } from '@shared/types/userResult';
 
@@ -14,6 +15,8 @@ export interface DetailView {
   /** 삭제된 이미지는 null */
   imageUrl: string | null;
   verdict: Verdict;
+  /** 이 이미지가 속한 목록 탭 (위험 단계 LOW 면 실제 촬영 추정) */
+  category: AdminImageCategory;
   /** AI 합성 의심 0~100 (판단 불가면 null) */
   percent: number | null;
   memoBox: BoundingBox | null;

@@ -34,6 +34,6 @@ export const getImageTag = ({
 }: Pick<AdminImageItem, 'edit_status' | 'ocr_status'>): ImageTagType => {
   if (editStatus === 'EDITED') return 'edited';
   if (ocrStatus === 'FAILED' || ocrStatus === 'NO_TEXT') return 'ocrFailed';
-  if (editStatus === 'NONE') return 'noMetadata';
+  if (editStatus === 'NO_METADATA') return 'noMetadata';
   return 'normal';
 };

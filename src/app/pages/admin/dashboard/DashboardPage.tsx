@@ -9,6 +9,7 @@ import { useDashboardQuery } from '@pages/admin/dashboard/apis/useDashboardQuery
 import DashboardSkeleton from '@pages/admin/dashboard/components/DashboardSkeleton';
 import RatioCard from '@pages/admin/dashboard/components/RatioCard';
 import RecentImagesCard from '@pages/admin/dashboard/components/RecentImagesCard';
+import { getClassifiedSummary } from '@pages/admin/utils/summary';
 
 /** A-01 관리자 대시보드 (AD-g 불러오기 실패 포함) */
 const DashboardPage = () => {
@@ -37,14 +38,22 @@ const DashboardPage = () => {
       );
     }
 
+    const aiCount = data.summary.ai_suspected_count;
+    const realCount = data.summary.real_estimated_count;
+    // 판단 보류를 뺀 두 분류 기준 (총 사진 = AI 의심 + 실제 촬영)
+    const { totalCount, aiRatio, realRatio } = getClassifiedSummary(
+      aiCount,
+      realCount
+    );
+
     return (
       <div className="flex w-full animate-fade-in flex-col gap-[24px]">
         <RatioCard
-          totalCount={data.summary.total_count}
-          aiCount={data.summary.ai_suspected_count}
-          realCount={data.summary.real_estimated_count}
-          aiRatio={data.summary.ai_suspected_ratio}
-          realRatio={data.summary.real_estimated_ratio}
+          totalCount={totalCount}
+          aiCount={aiCount}
+          realCount={realCount}
+          aiRatio={aiRatio}
+          realRatio={realRatio}
         />
         <div className="flex w-full flex-col gap-[16px] lg:flex-row">
           <RecentImagesCard
